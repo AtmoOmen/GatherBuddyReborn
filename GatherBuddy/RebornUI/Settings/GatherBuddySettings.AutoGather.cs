@@ -16,6 +16,16 @@ internal sealed partial class GatherBuddySettings
     private static readonly M3PluginRequirement AutoHook = new("AutoHook");
     private static readonly M3PluginRequirement AutoRetainer = new("AutoRetainer");
 
+    private static readonly M3Segment[] AutoHookPresetSegments =
+    [
+        new("GBR 生成", FontAwesomeIcon.Magic, "GBR 会根据每条鱼的鱼饵、提钩方式以及你的配置预设，自动生成对应的 AutoHook 预设。"),
+        new("我的预设", FontAwesomeIcon.User,
+            "使用你自己的 AutoHook 预设，预设名需为鱼类的物品 ID（例如 46188）；可在「鱼类」页面将鼠标悬停在鱼名上查看物品 ID。"
+          + "没有对应预设的鱼会自动回退使用 GBR 生成的预设。你的预设永远不会被删除，仅会清理 GBR 生成的预设。"),
+        new("AutoHook 全局", FontAwesomeIcon.Globe,
+            "清除 AutoHook 当前选中的自定义预设，让 AutoHook 使用内置的全局预设。由于 GBR 无法得知全局预设所使用的鱼饵，将跳过鱼饵检查。"),
+    ];
+
     private List<(uint Id, string Name)> _mounts = [];
     private DateTime _mountsRefreshed = DateTime.MinValue;
 
@@ -71,15 +81,7 @@ internal sealed partial class GatherBuddySettings
                 Toggle("有藏宝图时优先采集", "如果采集点有藏宝图，GBR 会优先采集。",
                     () => AutoCfg.AlwaysGatherMaps, v => AutoCfg.AlwaysGatherMaps = v)),
             new M3SettingsGroup("fishing", "钓鱼", FontAwesomeIcon.Fish, null,
-                PluginToggle("使用 AutoHook 全局预设",
-                    "清除 AutoHook 当前选择的自定义预设，钓竿钓鱼改用 AutoHook 内置的全局预设。"
-                  + "此选项优先于 GBR 生成的预设及按鱼类 ID 命名的 AutoHook 预设。刺鱼仍使用 GBR 生成的 AutoGig 预设。",
-                    () => AutoCfg.UseAutoHookGlobalPreset, v => AutoCfg.UseAutoHookGlobalPreset = v, AutoHook),
-                PluginToggle("使用现有的 AutoHook 预设",
-                    "使用你自己的 AutoHook 预设，代替 GBR 生成的预设。请用鱼的物品 ID 命名，例如 46188。"
-                  + "在鱼类页面悬停可查看鱼的物品 ID。启用 AutoHook 全局预设时忽略此选项。"
-                  + "不会删除你自己的预设，只会清理 GBR 生成的预设。",
-                    () => AutoCfg.UseExistingAutoHookPresets, v => AutoCfg.UseExistingAutoHookPresets = v, AutoHook),
+                Custom("AutoHook preset mode GBR generated my presets existing global preset fish ID AutoHook 预设模式 全局预设 现有预设", DrawAutoHookPresetMode),
                 IntSlider("单个渔场的钓鱼时限", "在单个渔场钓鱼的最大分钟数。",
                     () => AutoCfg.MaxFishingSpotMinutes, v => AutoCfg.MaxFishingSpotMinutes = v, 1, 40),
                 Toggle("同意钓鱼数据收集",
@@ -178,7 +180,7 @@ internal sealed partial class GatherBuddySettings
                     () => AutoCfg.DoGathering, v => AutoCfg.DoGathering = v, "nav only mode"),
                 Toggle("禁用地图旗标导航", "设置是否使用地图旗标导航，仅对限时采集点生效。",
                     () => AutoCfg.DisableFlagPathing, v => AutoCfg.DisableFlagPathing = v, "flag"),
-                Toggle("使用 vnavmesh 导航", "通过 vnavmesh 自动移动角色。",
+                Toggle("使用导航网格移动", "使用 NavReborn 或 vnavmesh 导航自动移动角色。两者同时加载时优先使用 NavReborn。",
                     () => AutoCfg.UseNavigation, v => AutoCfg.UseNavigation = v),
                 Toggle("强制步行", "前往采集点时强制步行，不使用坐骑。",
                     () => AutoCfg.ForceWalking, v => AutoCfg.ForceWalking = v, keywords: "Force walking"),
@@ -222,6 +224,26 @@ internal sealed partial class GatherBuddySettings
         mounts.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCulture));
         mounts.Insert(0, (0, "随机坐骑"));
         _mounts = mounts;
+    }
+
+    private static void DrawAutoHookPresetMode()
+    {
+        var available = Plugin.AutoHook.Enabled;
+        var supporting = "普通捕鱼使用的 AutoHook 预设模式。刺鱼始终使用 GBR 生成的 AutoGig 预设。";
+        if (!available)
+        {
+            supporting += " 需要 AutoHook。";
+        }
+
+        var index = (int)AutoCfg.AutoHookPresetMode;
+        if (!M3Widgets.RowSegmented("AutoHook 预设###AutoHook preset", ref index, AutoHookPresetSegments, supporting, available)
+         || index == (int)AutoCfg.AutoHookPresetMode)
+        {
+            return;
+        }
+
+        AutoCfg.AutoHookPresetMode = (AutoHookPresetMode)index;
+        Config.Save();
     }
 
     private void DrawMountSelector()

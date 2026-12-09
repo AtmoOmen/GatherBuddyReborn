@@ -29,7 +29,7 @@ public class CraftingMaterialsWindow : M3PanelWindow
 
     private static readonly Vector2 DefaultSize = new(640f, 560f);
 
-    private static readonly WindowSizeConstraints DefaultConstraints = new()
+    private new static readonly WindowSizeConstraints DefaultConstraints = new()
     {
         MinimumSize = new Vector2(420f, 320f),
         MaximumSize = new Vector2(float.MaxValue, float.MaxValue),
@@ -155,8 +155,8 @@ public class CraftingMaterialsWindow : M3PanelWindow
                     break;
                 }
             case 1:
-                GatherBuddy.VulcanWindow?.OpenToCraftingLists();
-                break;
+            GatherBuddy.VulcanWindow?.OpenToCraftingLists();
+            break;
         }
     }
 
@@ -442,22 +442,22 @@ public class CraftingMaterialsWindow : M3PanelWindow
                 {
                     case MaterialSource.Gatherable:
                     case MaterialSource.Fish:
-                        gatherList.Add(entry);
-                        break;
+                    gatherList.Add(entry);
+                    break;
                     case MaterialSource.Drop:
-                        dropList.Add(entry);
-                        break;
+                    dropList.Add(entry);
+                    break;
                     case MaterialSource.Scrip:
                     case MaterialSource.SpecialCurrency:
-                        shopList.Add(entry);
-                        break;
+                    shopList.Add(entry);
+                    break;
                     case MaterialSource.Craftable when craftList != null:
-                        craftList.Add(entry);
-                        break;
+                    craftList.Add(entry);
+                    break;
                     case MaterialSource.GilVendor:
                     case MaterialSource.Other:
-                        vendorList.Add(entry);
-                        break;
+                    vendorList.Add(entry);
+                    break;
                 }
             }
 
@@ -757,27 +757,62 @@ public class CraftingMaterialsWindow : M3PanelWindow
         ImGui.EndGroup();
     }
 
+    private readonly record struct MaterialColumnVis(bool Have, bool Ret, bool Rnq, bool Rhq, bool Need, bool Pct);
+
     private void DrawMaterialTable(MaterialPanel panel, Vector2 size)
     {
+        const string colTableKey = "CraftingMaterials";
         var mode = panel.RetainerColumns;
-        var columnCount = mode switch
-        {
-            RetainerColumnMode.Total => 5,
-            RetainerColumnMode.Split => 6,
-            _ => 4,
-        };
+        var colHave = TableColumnVisibility.IsVisible(colTableKey, "Have");
+        var colRet = mode == RetainerColumnMode.Total && TableColumnVisibility.IsVisible(colTableKey, "Ret");
+        var colRnq = mode == RetainerColumnMode.Split && TableColumnVisibility.IsVisible(colTableKey, "RNQ");
+        var colRhq = mode == RetainerColumnMode.Split && TableColumnVisibility.IsVisible(colTableKey, "RHQ");
+        var colNeed = TableColumnVisibility.IsVisible(colTableKey, "Need");
+        var colPct = TableColumnVisibility.IsVisible(colTableKey, "%");
+        var colVis = new MaterialColumnVis(colHave, colRet, colRnq, colRhq, colNeed, colPct);
 
-        float headerWidth;
-        using (ImRaii.PushFont(M3.LabelSmall))
+        var columnCount = 1
+                        + (colHave ? 1 : 0)
+                        + (colRet ? 1 : 0)
+                        + (colRnq ? 1 : 0)
+                        + (colRhq ? 1 : 0)
+                        + (colNeed ? 1 : 0)
+                        + (colPct ? 1 : 0);
+
+        var entries = panel.Entries;
+        var lineHeight = ImGui.GetTextLineHeight();
+        var maxNameWidth = 0f;
+        var maxIconsWidth = 0f;
+        var maxNumber = 9999;
+        for (var i = 0; i < entries.Count; i++)
         {
-            headerWidth = ImGui.CalcTextSize(mode == RetainerColumnMode.Split ? "雇员 NQ" : "雇员").X;
+            var e = entries[i];
+            maxNameWidth = MathF.Max(maxNameWidth, ImGui.CalcTextSize(e.Name).X);
+            var iconCount = CraftingRowIcons.GetMaterialIcons(e.ItemId, e.IsPrecraft).Count;
+            if (iconCount > 0)
+            {
+                maxIconsWidth = MathF.Max(maxIconsWidth, 4f * M3.Scale + iconCount * (lineHeight + 2f));
+            }
+
+            maxNumber = Math.Max(maxNumber, Math.Max(e.Have, Math.Max(e.RetNQ + e.RetHQ, e.Needed)));
         }
 
-        var numberWidth = MathF.Max(headerWidth, ImGui.CalcTextSize("9999").X) + 4f * M3.Scale;
-        var barWidth = ImGui.CalcTextSize("100%").X + 14f * M3.Scale;
-        const ImGuiTableFlags tableFlags = ImGuiTableFlags.ScrollY | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit
-                                         | ImGuiTableFlags.PadOuterX;
+        var headerWidth = MathF.Max(ImGui.CalcTextSize("需求").X, ImGui.CalcTextSize("持有").X);
+        if (mode != RetainerColumnMode.None)
+        {
+            headerWidth = MathF.Max(headerWidth, ImGui.CalcTextSize(mode == RetainerColumnMode.Split ? "雇员 NQ" : "雇员").X);
+        }
 
+        var itemHeaderWidth = ImGui.CalcTextSize("物品").X + 12f * M3.Scale;
+
+        var itemWidth = MathF.Max(itemHeaderWidth, lineHeight + 6f * M3.Scale + maxNameWidth + maxIconsWidth + 10f * M3.Scale);
+        var numberWidth = MathF.Max(headerWidth, ImGui.CalcTextSize(maxNumber.ToString()).X) + 12f * M3.Scale;
+        var barWidth = ImGui.CalcTextSize("100%").X + 14f * M3.Scale;
+        const ImGuiTableFlags tableFlags = ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.ScrollY | ImGuiTableFlags.ScrollX | ImGuiTableFlags.RowBg
+                                         | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.PadOuterX;
+
+        var tableMinX = ImGui.GetCursorScreenPos().X;
+        var tableMaxX = tableMinX + (size.X > 0 ? size.X : ImGui.GetContentRegionAvail().X);
         using var colors = M3Table.PushStyle();
         if (!ImGui.BeginTable($"{panel.Id}_tbl", columnCount, tableFlags, size))
         {
@@ -785,52 +820,41 @@ public class CraftingMaterialsWindow : M3PanelWindow
         }
 
         ImGui.TableSetupScrollFreeze(0, 1);
-        ImGui.TableSetupColumn("物品", ImGuiTableColumnFlags.WidthStretch);
-        ImGui.TableSetupColumn("持有", ImGuiTableColumnFlags.WidthFixed, numberWidth);
-        switch (mode)
+        ImGui.TableSetupColumn("物品", ImGuiTableColumnFlags.WidthFixed, itemWidth);
+        if (colHave)
         {
-            case RetainerColumnMode.Total:
-                ImGui.TableSetupColumn("雇员", ImGuiTableColumnFlags.WidthFixed, numberWidth);
-                break;
-            case RetainerColumnMode.Split:
-                ImGui.TableSetupColumn("雇员 NQ", ImGuiTableColumnFlags.WidthFixed, numberWidth);
-                ImGui.TableSetupColumn("雇员 HQ", ImGuiTableColumnFlags.WidthFixed, numberWidth);
-                break;
+            ImGui.TableSetupColumn("持有", ImGuiTableColumnFlags.WidthFixed, numberWidth);
         }
 
-        ImGui.TableSetupColumn("所需", ImGuiTableColumnFlags.WidthFixed, numberWidth);
-        ImGui.TableSetupColumn("%", ImGuiTableColumnFlags.WidthFixed, barWidth);
-
-        ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
-        ImGui.TableNextColumn();
-        M3Table.Header("物品", center: false);
-        ImGui.TableNextColumn();
-        M3Table.Header("持有", "角色背包中持有的数量");
-        switch (mode)
+        if (colRet)
         {
-            case RetainerColumnMode.Total:
-                ImGui.TableNextColumn();
-                M3Table.Header("雇员", "雇员库存总量（通过 Allagan Tools）");
-                break;
-            case RetainerColumnMode.Split:
-                ImGui.TableNextColumn();
-                M3Table.Header("雇员 NQ", "通过 Allagan Tools 查看雇员持有的 NQ 数量");
-                ImGui.TableNextColumn();
-                M3Table.Header("雇员 HQ", "通过 Allagan Tools 查看雇员持有的 HQ 数量");
-                break;
+            ImGui.TableSetupColumn("雇员", ImGuiTableColumnFlags.WidthFixed, numberWidth);
         }
 
-        ImGui.TableNextColumn();
-        M3Table.Header("需求");
-        ImGui.TableNextColumn();
-        M3Table.Header("%", "已持有数量占需求的比例");
-
-        var entries = panel.Entries;
-        var maxNameWidth = 0f;
-        for (var i = 0; i < entries.Count; i++)
+        if (colRnq)
         {
-            maxNameWidth = MathF.Max(maxNameWidth, ImGui.CalcTextSize(entries[i].Name).X);
+            ImGui.TableSetupColumn("雇员 NQ", ImGuiTableColumnFlags.WidthFixed, numberWidth);
         }
+
+        if (colRhq)
+        {
+            ImGui.TableSetupColumn("雇员 HQ", ImGuiTableColumnFlags.WidthFixed, numberWidth);
+        }
+
+        if (colNeed)
+        {
+            ImGui.TableSetupColumn("需求", ImGuiTableColumnFlags.WidthFixed, numberWidth);
+        }
+
+        if (colPct)
+        {
+            ImGui.TableSetupColumn("%", ImGuiTableColumnFlags.WidthFixed, barWidth);
+        }
+
+        var headerMinY = ImGui.GetCursorScreenPos().Y;
+        ImGui.TableHeadersRow();
+        var headerMaxY = MathF.Max(ImGui.GetCursorScreenPos().Y, headerMinY + ImGui.GetFrameHeight());
+        TableColumnVisibility.CheckHeaderRightClick(tableMinX, tableMaxX, headerMinY, headerMaxY);
 
         var clipper = ImGui.ImGuiListClipper();
         clipper.Begin(entries.Count);
@@ -838,17 +862,36 @@ public class CraftingMaterialsWindow : M3PanelWindow
         {
             for (var i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
             {
-                DrawPanelRow(entries[i], mode, panel.VendorTargets, maxNameWidth, panel.PreferBicolorDefault);
+                DrawPanelRow(entries[i], colVis, panel.VendorTargets, maxNameWidth, panel.PreferBicolorDefault);
             }
         }
 
         clipper.End();
         clipper.Destroy();
 
+        var menuCols = new List<(string Key, string Label)>(5)
+        {
+            ("Have", "持有"),
+        };
+        switch (mode)
+        {
+            case RetainerColumnMode.Total:
+            menuCols.Add(("Ret", "雇员"));
+            break;
+            case RetainerColumnMode.Split:
+            menuCols.Add(("RNQ", "雇员 NQ"));
+            menuCols.Add(("RHQ", "雇员 HQ"));
+            break;
+        }
+
+        menuCols.Add(("Need", "需求"));
+        menuCols.Add(("%", "%"));
+        TableColumnVisibility.DrawPopup(colTableKey, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(menuCols));
+
         ImGui.EndTable();
     }
 
-    private void DrawPanelRow(MaterialEntry entry, RetainerColumnMode mode,
+    private void DrawPanelRow(MaterialEntry entry, MaterialColumnVis vis,
         IReadOnlyList<VendorBuyListManager.VendorTargetRequest>? vendorTargets, float maxNameWidth, bool preferBicolorDefault)
     {
         var s = M3.Scheme;
@@ -910,27 +953,41 @@ public class CraftingMaterialsWindow : M3PanelWindow
             }
         }
 
-        ImGui.TableNextColumn();
-        CenterNumber(entry.Have, satisfied ? s.Success : s.Error);
-        switch (mode)
+        if (vis.Have)
         {
-            case RetainerColumnMode.Total:
-                ImGui.TableNextColumn();
-                CenterCount(entry.RetNQ + entry.RetHQ, s.OnSurface);
-                break;
-            case RetainerColumnMode.Split:
-                ImGui.TableNextColumn();
-                CenterCount(entry.RetNQ, s.OnSurface);
-                ImGui.TableNextColumn();
-                CenterCount(entry.RetHQ, s.Info);
-                break;
+            ImGui.TableNextColumn();
+            CenterNumber(entry.Have, satisfied ? s.Success : s.Error);
         }
 
-        ImGui.TableNextColumn();
-        CenterNumber(entry.Needed, s.OnSurface);
+        if (vis.Ret)
+        {
+            ImGui.TableNextColumn();
+            CenterCount(entry.RetNQ + entry.RetHQ, s.OnSurface);
+        }
 
-        ImGui.TableNextColumn();
-        DrawProgressCell(entry, satisfied, lineHeight);
+        if (vis.Rnq)
+        {
+            ImGui.TableNextColumn();
+            CenterCount(entry.RetNQ, s.OnSurface);
+        }
+
+        if (vis.Rhq)
+        {
+            ImGui.TableNextColumn();
+            CenterCount(entry.RetHQ, s.Info);
+        }
+
+        if (vis.Need)
+        {
+            ImGui.TableNextColumn();
+            CenterNumber(entry.Needed, s.OnSurface);
+        }
+
+        if (vis.Pct)
+        {
+            ImGui.TableNextColumn();
+            DrawProgressCell(entry, satisfied, lineHeight);
+        }
     }
 
     private static void CopyName(string name)

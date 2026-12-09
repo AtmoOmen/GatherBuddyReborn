@@ -7,6 +7,8 @@ using RebornMaterial;
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Text;
 
 namespace GatherBuddy.RebornUI;
 
@@ -168,6 +170,104 @@ internal static class Ui
         }
     }
 
+    public static void RightAlignedFixed(string text, float width, float rowHeight)
+    {
+        var size = ImGui.CalcTextSize(text);
+        var min = ImGui.GetCursorScreenPos();
+        ImGui.Dummy(new Vector2(width, rowHeight));
+        ImGui.GetWindowDrawList().AddText(
+            new Vector2(min.X + MathF.Max(0f, width - size.X), min.Y + (rowHeight - size.Y) * 0.5f),
+            ImGui.GetColorU32(ImGuiCol.Text),
+            text);
+    }
+
+    public static void RowTextFixed(string text, float width, float rowHeight, Vector4? color = null)
+    {
+        var size = ImGui.CalcTextSize(text);
+        var min = ImGui.GetCursorScreenPos();
+        ImGui.Dummy(new Vector2(width, rowHeight));
+        ImGui.GetWindowDrawList().AddText(
+            new Vector2(min.X, min.Y + (rowHeight - size.Y) * 0.5f),
+            color.HasValue ? M3.U32(color.Value) : ImGui.GetColorU32(ImGuiCol.Text),
+            text);
+    }
+
+    public static void RowTextFixed(string text, float width, float rowHeight, M3TextStyle style)
+    {
+        using var scope = M3Text.Push(style);
+        RowTextFixed(text, width, rowHeight);
+    }
+
+    public static void CenteredFixed(string text, float width, float rowHeight, Vector4? color = null)
+    {
+        var size = ImGui.CalcTextSize(text);
+        var min = ImGui.GetCursorScreenPos();
+        ImGui.Dummy(new Vector2(width, rowHeight));
+        ImGui.GetWindowDrawList().AddText(
+            new Vector2(min.X + MathF.Max(0f, (width - size.X) * 0.5f), min.Y + (rowHeight - size.Y) * 0.5f),
+            color.HasValue ? M3.U32(color.Value) : ImGui.GetColorU32(ImGuiCol.Text),
+            text);
+    }
+
+    public static string? GetActiveInputText(uint id)
+    {
+        if (id == 0 || ImGuiP.GetActiveID() != id)
+        {
+            return null;
+        }
+
+        var state = ImGuiP.GetInputTextState(id);
+        if (state.IsNull)
+        {
+            return null;
+        }
+
+        if (state.CurLenW > 0)
+        {
+            var len = Math.Min(state.CurLenW, state.TextW.Size);
+            if (len > 0)
+            {
+                return new string(MemoryMarshal.Cast<ushort, char>(state.TextW.AsSpan().Slice(0, len)));
+            }
+        }
+
+        if (state.TextAIsValid && state.CurLenA > 0)
+        {
+            var len = Math.Min(state.CurLenA, state.TextA.Size);
+            if (len > 0)
+            {
+                return Encoding.UTF8.GetString(state.TextA.AsSpan().Slice(0, len));
+            }
+        }
+
+        return null;
+    }
+
+    public static float ActiveNumberFieldWidth(ref uint activeId, float currentWidth, bool steppers, string? unit = null)
+    {
+        var activeText = GetActiveInputText(activeId);
+        if (activeText != null)
+        {
+            return MathF.Max(currentWidth, M3Widgets.NumberFieldWidth(activeText, steppers, unit));
+        }
+
+        if (activeId != 0)
+        {
+            activeId = 0;
+        }
+
+        return currentWidth;
+    }
+
+    public static void TrackActiveInput(ref uint activeId, uint prevActiveId)
+    {
+        var currentActiveId = ImGuiP.GetActiveID();
+        if (currentActiveId != 0 && currentActiveId != prevActiveId && !ImGuiP.GetInputTextState(currentActiveId).IsNull)
+        {
+            activeId = currentActiveId;
+        }
+    }
+
     public static void Centered(string text)
     {
         var gap = (ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(text).X) * 0.5f;
@@ -224,30 +324,81 @@ internal static class Ui
     public static void Framed(string text, uint fill, Vector2 size = default, uint textColor = 0)
         => Framed(text, ImGui.ColorConvertU32ToFloat4(fill), size, textColor == 0 ? null : ImGui.ColorConvertU32ToFloat4(textColor));
 
-    private static uint _editId;
-    private static string _editText = string.Empty;
+    public readonly record struct TextFieldResult(bool Changed, bool Active, bool Deactivated, bool DeactivatedAfterEdit)
+    {
+        public bool SubmittedWithEnter
+            => Deactivated && (ImGui.IsKeyPressed(ImGuiKey.Enter) || ImGui.IsKeyPressed(ImGuiKey.KeypadEnter));
+    }
+
+    private readonly record struct TextFieldState(uint InputId, bool Edited, int Frame);
+
+    private static readonly Dictionary<uint, TextFieldState> _textFields = [];
+    private static readonly Dictionary<uint, (string Text, int Frame)> _commitTexts = [];
+
+    public static TextFieldResult TextField(string id, string hint, ref string text, float width, int maxLength = 256)
+    {
+        var key = ImGui.GetID(id);
+        var frame = ImGui.GetFrameCount();
+        var hadState = _textFields.TryGetValue(key, out var state);
+        var wasActive = hadState && frame - state.Frame <= 1;
+        if (hadState && !wasActive)
+        {
+            _textFields.Remove(key);
+        }
+
+        var prevActiveId = ImGuiP.GetActiveID();
+        var changed = M3TextField.Draw(id, hint, ref text, width, maxLength);
+        var activeId = ImGuiP.GetActiveID();
+
+        var isActive = ImGui.IsItemActive()
+         || wasActive && state.InputId != 0 && activeId == state.InputId
+         || activeId != 0 && activeId != prevActiveId && !ImGuiP.GetInputTextState(activeId).IsNull;
+        if (isActive)
+        {
+            var edited = (wasActive && state.Edited) || changed;
+            _textFields[key] = new TextFieldState(activeId, edited, frame);
+            return new TextFieldResult(changed, true, false, false);
+        }
+
+        if (wasActive)
+        {
+            _textFields.Remove(key);
+            var cancelled = ImGui.IsKeyPressed(ImGuiKey.Escape);
+            var edited = (state.Edited || changed) && !cancelled;
+            return new TextFieldResult(changed, false, true, edited);
+        }
+
+        var immediateDeactivated = changed && !ImGui.IsKeyPressed(ImGuiKey.Escape);
+        return new TextFieldResult(changed, false, immediateDeactivated, immediateDeactivated);
+    }
 
     public static bool CommitField(string id, string hint, string current, out string committed, float width, int maxLength = 256)
     {
         var key = ImGui.GetID(id);
-        var text = _editId == key ? _editText : current;
-        M3TextField.Draw(id, hint, ref text, width, maxLength);
+        var frame = ImGui.GetFrameCount();
+        var hadBuffer = _commitTexts.TryGetValue(key, out var buffer);
+        var editing = hadBuffer && frame - buffer.Frame <= 1;
+        if (hadBuffer && !editing)
+        {
+            _commitTexts.Remove(key);
+        }
+
+        var text = editing ? buffer.Text : current;
+        var result = TextField(id, hint, ref text, width, maxLength);
         committed = text;
-        if (ImGui.IsItemActive())
+
+        if (result.Active)
         {
-            _editId = key;
-            _editText = text;
+            _commitTexts[key] = (text, frame);
             return false;
         }
 
-        if (_editId != key)
+        if (editing)
         {
-            return false;
+            _commitTexts.Remove(key);
         }
 
-        _editId = 0;
-        _editText = string.Empty;
-        return text != current;
+        return result.DeactivatedAfterEdit && text != current;
     }
 
     public static void CenteredIcon(FontAwesomeIcon icon, Vector4 color, string? tooltip = null)

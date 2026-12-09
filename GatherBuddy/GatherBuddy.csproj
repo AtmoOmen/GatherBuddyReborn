@@ -22,7 +22,7 @@
     <Platforms>x64</Platforms>
     <Name>GatherBuddy Reborn</Name>
     <Author>The Combat Reborn Team</Author>
-    <Description>添加多种命令, 可按物品名称查找采集点、鱼类及其位置, 并提供界面追踪特殊刷新时间与天气条件, 还可基于指定清单和条件自动采集物品, 自动采集需要 vnavmesh</Description>
+    <Description>添加多种命令, 可按物品名称查找采集点、鱼类及其位置, 并提供界面追踪特殊刷新时间与天气条件, 还可基于指定清单和条件自动采集物品, 自动采集需要 NavReborn 或 vnavmesh</Description>
     <Punchline>极致简化采集与钓鱼</Punchline>
     <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
 	</PropertyGroup>
@@ -56,7 +56,12 @@
     <PackageReference Include="CSCore" Version="1.2.1.2" NoWarn="NU1701" />
     <PackageReference Include="Dalamud.NET.Sdk" Version="15.0.0" />
     <PackageReference Include="LuminaSupplemental.Excel" Version="7.0.1" />
-    <PackageReference Include="MessagePack" Version="3.1.12" />
+    <PackageReference Include="MessagePack" Version="4.0.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <AdditionalFiles Include="BannedSymbols.txt" />
   </ItemGroup>
 
 	<ItemGroup>

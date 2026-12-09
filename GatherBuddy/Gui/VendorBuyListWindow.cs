@@ -9,6 +9,7 @@ using Lumina.Excel.Sheets;
 using RebornMaterial;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Numerics;
 using ImRaii = Dalamud.Interface.Utility.Raii.ImRaii;
 
@@ -41,7 +42,7 @@ public sealed partial class VendorBuyListWindow : M3PanelWindow
     ];
 
     private static readonly Vector2 DefaultSize = new(980f, 600f);
-    private static readonly WindowSizeConstraints DefaultConstraints = new()
+    private new static readonly WindowSizeConstraints DefaultConstraints = new()
     {
         MinimumSize = new Vector2(560f, 320f),
         MaximumSize = new Vector2(float.MaxValue, float.MaxValue),
@@ -55,6 +56,7 @@ public sealed partial class VendorBuyListWindow : M3PanelWindow
     private string _listNameInput = string.Empty;
     private bool _focusListNameInput;
     private bool _openListNamePopup;
+    private uint _activeTargetInputId;
 
     public VendorBuyListWindow()
         : base(WindowId, "商店购买清单", DefaultSize, DefaultConstraints)
@@ -154,11 +156,11 @@ public sealed partial class VendorBuyListWindow : M3PanelWindow
         switch (index)
         {
             case 0:
-                GatherBuddy.VulcanWindow?.OpenToVendors();
-                break;
+            GatherBuddy.VulcanWindow?.OpenToVendors();
+            break;
             case 1:
-                GatherBuddy.CollectablesWindow?.Open();
-                break;
+            GatherBuddy.CollectablesWindow?.Open();
+            break;
         }
     }
 
@@ -558,28 +560,115 @@ public sealed partial class VendorBuyListWindow : M3PanelWindow
         }
     }
 
+    private readonly record struct VendorBuyListColumnVis(bool Cost, bool Want, bool Have, bool Need, bool Vendor, bool Location);
+
     private void DrawEntryTable(List<VendorBuyListEntry> entries, VendorBuyListManager manager)
     {
-        const ImGuiTableFlags tableFlags = ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.ScrollY | ImGuiTableFlags.RowBg
-                                         | ImGuiTableFlags.SizingStretchProp;
+        const string colTableKey = "VendorBuyList";
+        var colCost = TableColumnVisibility.IsVisible(colTableKey, "Cost");
+        var colWant = TableColumnVisibility.IsVisible(colTableKey, "Want");
+        var colHave = TableColumnVisibility.IsVisible(colTableKey, "Have");
+        var colNeed = TableColumnVisibility.IsVisible(colTableKey, "Need");
+        var colVendor = TableColumnVisibility.IsVisible(colTableKey, "Vendor");
+        var colLoc = TableColumnVisibility.IsVisible(colTableKey, "Location");
+        var colVis = new VendorBuyListColumnVis(colCost, colWant, colHave, colNeed, colVendor, colLoc);
+
+        var colCount = 2
+                     + (colCost ? 1 : 0)
+                     + (colWant ? 1 : 0)
+                     + (colHave ? 1 : 0)
+                     + (colNeed ? 1 : 0)
+                     + (colVendor ? 1 : 0)
+                     + (colLoc ? 1 : 0);
+
+        const ImGuiTableFlags tableFlags = ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.ScrollY | ImGuiTableFlags.ScrollX
+                                         | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit;
         using var panel = VulcanUiStyle.PushTheme();
-        if (!ImGui.BeginTable("##vendorBuyListTable", 8, tableFlags, new Vector2(-1, -1)))
+        var iconSize = VulcanUiScaling.Scaled(20f);
+        var pad = 12f * M3.Scale;
+        var itemWidth = MathF.Ceiling(ImGui.CalcTextSize("物品").X) + pad;
+        var costWidth = MathF.Ceiling(ImGui.CalcTextSize("价格").X) + iconSize + pad;
+        var wantWidth = MathF.Max(MathF.Ceiling(ImGui.CalcTextSize("目标数量").X), M3Widgets.NumberFieldWidth(true));
+        var haveWidth = MathF.Ceiling(ImGui.CalcTextSize("持有").X) + pad;
+        var needWidth = MathF.Max(MathF.Ceiling(ImGui.CalcTextSize("需购买").X), MathF.Ceiling(ImGui.CalcTextSize("关闭").X)) + pad;
+        var vendorWidth = MathF.Ceiling(ImGui.CalcTextSize("商人").X) + 38f * M3.Scale;
+        var locationWidth = MathF.Ceiling(ImGui.CalcTextSize("地点").X) + pad;
+        var currentCounts = new int[entries.Count];
+        var remainings = new uint[entries.Count];
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var entry = entries[i];
+            itemWidth = MathF.Max(itemWidth, iconSize + M3.Space2 + MathF.Ceiling(ImGui.CalcTextSize(entry.ItemName).X) + pad);
+            costWidth = MathF.Max(costWidth, iconSize + M3.Space1 + MathF.Ceiling(ImGui.CalcTextSize($"{entry.Cost:N0}").X) + pad);
+            var targetCount = entry.TargetQuantity > int.MaxValue ? int.MaxValue : (int)entry.TargetQuantity;
+            wantWidth = MathF.Max(wantWidth, M3Widgets.NumberFieldWidth(targetCount.ToString(CultureInfo.InvariantCulture), true));
+            var currentCount = System.Math.Max(0, VendorBuyListManager.GetCurrentInventoryAndArmoryCount(entry.ItemId));
+            currentCounts[i] = currentCount;
+            haveWidth = MathF.Max(haveWidth, MathF.Ceiling(ImGui.CalcTextSize($"{currentCount:N0}").X) + pad);
+            var remaining = VendorBuyListManager.GetRemainingQuantity(entry);
+            remainings[i] = remaining;
+            if (entry.Enabled && remaining > 0)
+            {
+                needWidth = MathF.Max(needWidth, MathF.Ceiling(ImGui.CalcTextSize($"{remaining:N0}").X) + pad);
+            }
+
+            if (!string.IsNullOrEmpty(entry.VendorNpcName))
+            {
+                vendorWidth = MathF.Max(vendorWidth, MathF.Ceiling(ImGui.CalcTextSize(entry.VendorNpcName).X) + 38f * M3.Scale);
+            }
+
+            if (entry.VendorNpcId != 0 && VendorNpcLocationCache.TryGetFirstLocation(entry.VendorNpcId) is { } loc)
+            {
+                locationWidth = MathF.Max(locationWidth, MathF.Ceiling(ImGui.CalcTextSize(GetZoneName(loc)).X) + pad);
+            }
+        }
+
+        wantWidth = MathF.Ceiling(Ui.ActiveNumberFieldWidth(ref _activeTargetInputId, wantWidth, true));
+
+        var tableMinX = ImGui.GetCursorScreenPos().X;
+        var tableMaxX = tableMinX + ImGui.GetContentRegionAvail().X;
+        if (!ImGui.BeginTable("##vendorBuyListTable", colCount, tableFlags, new Vector2(-1, -1)))
         {
             return;
         }
 
         ImGui.TableSetupScrollFreeze(0, 1);
-        ImGui.TableSetupColumn("物品", ImGuiTableColumnFlags.WidthStretch, 1.25f);
-        ImGui.TableSetupColumn("价格", ImGuiTableColumnFlags.WidthFixed, VulcanUiScaling.Scaled(58f));
-        ImGui.TableSetupColumn("目标数量", ImGuiTableColumnFlags.WidthFixed, VulcanUiScaling.Scaled(86f));
-        ImGui.TableSetupColumn("持有", ImGuiTableColumnFlags.WidthFixed, VulcanUiScaling.Scaled(54f));
-        ImGui.TableSetupColumn("需购买", ImGuiTableColumnFlags.WidthFixed, VulcanUiScaling.Scaled(54f));
-        ImGui.TableSetupColumn("商人", ImGuiTableColumnFlags.WidthStretch, 0.80f);
-        ImGui.TableSetupColumn("地点", ImGuiTableColumnFlags.WidthStretch, 1.00f);
-        ImGui.TableSetupColumn("##remove", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight() + VulcanUiScaling.Scaled(8f));
-        ImGui.TableHeadersRow();
+        ImGui.TableSetupColumn("物品", ImGuiTableColumnFlags.WidthFixed, itemWidth);
+        if (colCost)
+        {
+            ImGui.TableSetupColumn("价格", ImGuiTableColumnFlags.WidthFixed, costWidth);
+        }
 
-        var iconSize = VulcanUiScaling.Scaled(20f);
+        if (colWant)
+        {
+            ImGui.TableSetupColumn("目标数量", ImGuiTableColumnFlags.WidthFixed, wantWidth);
+        }
+
+        if (colHave)
+        {
+            ImGui.TableSetupColumn("持有", ImGuiTableColumnFlags.WidthFixed, haveWidth);
+        }
+
+        if (colNeed)
+        {
+            ImGui.TableSetupColumn("需购买", ImGuiTableColumnFlags.WidthFixed, needWidth);
+        }
+
+        if (colVendor)
+        {
+            ImGui.TableSetupColumn("商人", ImGuiTableColumnFlags.WidthFixed, vendorWidth);
+        }
+
+        if (colLoc)
+        {
+            ImGui.TableSetupColumn("地点", ImGuiTableColumnFlags.WidthFixed, locationWidth);
+        }
+        ImGui.TableSetupColumn("##remove", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight() + VulcanUiScaling.Scaled(8f));
+        var headerMinY = ImGui.GetCursorScreenPos().Y;
+        ImGui.TableHeadersRow();
+        var headerMaxY = MathF.Max(ImGui.GetCursorScreenPos().Y, headerMinY + ImGui.GetFrameHeight());
+        TableColumnVisibility.CheckHeaderRightClick(tableMinX, tableMaxX, headerMinY, headerMaxY);
+
         var iconVec = new Vector2(iconSize, iconSize);
         var clipper = ImGui.ImGuiListClipper();
         clipper.Begin(entries.Count);
@@ -587,12 +676,22 @@ public sealed partial class VendorBuyListWindow : M3PanelWindow
         {
             for (var i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
             {
-                DrawEntryRow(entries[i], manager, iconVec, iconSize);
+                DrawEntryRow(entries[i], manager, iconVec, iconSize, currentCounts[i], remainings[i], costWidth, wantWidth, haveWidth, needWidth, colVis);
             }
         }
 
         clipper.End();
         clipper.Destroy();
+
+        TableColumnVisibility.DrawPopup(colTableKey,
+        [
+            ("Cost", "价格"),
+            ("Want", "目标数量"),
+            ("Have", "持有"),
+            ("Need", "需购买"),
+            ("Vendor", "商人"),
+            ("Location", "地点"),
+        ]);
 
         ImGui.EndTable();
     }
@@ -631,8 +730,7 @@ public sealed partial class VendorBuyListWindow : M3PanelWindow
             _focusListNameInput = false;
         }
 
-        M3TextField.Draw("##vendorBuyListNameInput", "清单名称", ref _listNameInput, ImGui.GetContentRegionAvail().X, 128);
-        var submitted = ImGui.IsItemDeactivated() && (ImGui.IsKeyPressed(ImGuiKey.Enter) || ImGui.IsKeyPressed(ImGuiKey.KeypadEnter));
+        var submitted = Ui.TextField("##vendorBuyListNameInput", "清单名称", ref _listNameInput, ImGui.GetContentRegionAvail().X, 128).SubmittedWithEnter;
 
         var pressed = M3Dialog.Actions(
         [
@@ -659,7 +757,8 @@ public sealed partial class VendorBuyListWindow : M3PanelWindow
         }
     }
 
-    private void DrawEntryRow(VendorBuyListEntry entry, VendorBuyListManager manager, Vector2 iconVec, float iconSize)
+    private void DrawEntryRow(VendorBuyListEntry entry, VendorBuyListManager manager, Vector2 iconVec, float iconSize, int currentCount, uint remaining,
+        float costWidth, float wantWidth, float haveWidth, float needWidth, VendorBuyListColumnVis vis)
     {
         var s = M3.Scheme;
         var success = M3.Severity(M3Severity.Success);
@@ -668,8 +767,6 @@ public sealed partial class VendorBuyListWindow : M3PanelWindow
         var selectedVendor = GetSelectedVendorOption(vendorOptions, resolvedVendor);
         var isActive = manager.ActiveEntryId == entry.Id;
         var isEnabled = entry.Enabled;
-        var currentCount = System.Math.Max(0, VendorBuyListManager.GetCurrentInventoryAndArmoryCount(entry.ItemId));
-        var remaining = VendorBuyListManager.GetRemainingQuantity(entry);
         var targetCount = entry.TargetQuantity > int.MaxValue ? int.MaxValue : (int)entry.TargetQuantity;
 
         var rowHeight = M3Widgets.NumberFieldHeight;
@@ -706,46 +803,71 @@ public sealed partial class VendorBuyListWindow : M3PanelWindow
 
         M3Tooltip.Hovered(isActive ? $"{entry.ItemName}\n正在购买。" : entry.ItemName);
 
-        ImGui.TableNextColumn();
-        Ui.RowText($"{entry.Cost:N0}", rowHeight);
-
-        ImGui.TableNextColumn();
-        if (M3Widgets.NumberField($"##vendorBuyListTarget_{entry.Id}", ref targetCount, ImGui.GetContentRegionAvail().X, 1, 1, 99999,
-                enabled: !(isActive || manager.IsBusy)))
+        if (vis.Cost)
         {
-            manager.UpdateTargetQuantity(entry.Id, (uint)System.Math.Max(1, targetCount));
+            ImGui.TableNextColumn();
+            Ui.RowTextFixed($"{entry.Cost:N0}", costWidth, rowHeight);
         }
 
-        ImGui.TableNextColumn();
-        Ui.RowText($"{currentCount:N0}", rowHeight);
+        if (vis.Want)
+        {
+            ImGui.TableNextColumn();
+            var prevActiveId = ImGuiP.GetActiveID();
+            if (M3Widgets.NumberField($"##vendorBuyListTarget_{entry.Id}", ref targetCount, wantWidth, 1, 1, 99999,
+                    enabled: !(isActive || manager.IsBusy)))
+            {
+                manager.UpdateTargetQuantity(entry.Id, (uint)System.Math.Max(1, targetCount));
+            }
 
-        ImGui.TableNextColumn();
-        if (!entry.Enabled)
-        {
-            Ui.RowText("关闭", rowHeight, M3TextStyle.Faint);
+            Ui.TrackActiveInput(ref _activeTargetInputId, prevActiveId);
         }
-        else if (remaining > 0)
+
+        if (vis.Have)
         {
-            Ui.RowText($"{remaining:N0}", rowHeight, success);
+            ImGui.TableNextColumn();
+            Ui.RowTextFixed($"{currentCount:N0}", haveWidth, rowHeight);
+        }
+
+        if (vis.Need)
+        {
+            ImGui.TableNextColumn();
+            if (!entry.Enabled)
+            {
+                Ui.RowTextFixed("关闭", needWidth, rowHeight, M3TextStyle.Faint);
+            }
+            else if (remaining > 0)
+            {
+                Ui.RowTextFixed($"{remaining:N0}", needWidth, rowHeight, success);
+            }
+            else
+            {
+                Ui.RowTextFixed("0", needWidth, rowHeight, M3TextStyle.Faint);
+            }
+        }
+
+        if (vis.Vendor)
+        {
+            ImGui.TableNextColumn();
+            selectedVendor = DrawEntryVendorCell(entry, manager, isActive, vendorOptions, selectedVendor, rowHeight);
         }
         else
         {
-            Ui.RowText("0", rowHeight, M3TextStyle.Faint);
+            selectedVendor ??= vendorOptions.Count > 0 ? vendorOptions[0] : null;
         }
 
-        ImGui.TableNextColumn();
-        selectedVendor = DrawEntryVendorCell(entry, manager, isActive, vendorOptions, selectedVendor, rowHeight);
-
-        ImGui.TableNextColumn();
-        if (selectedVendor?.Location == null)
+        if (vis.Location)
         {
-            Ui.RowText("未知", rowHeight, M3TextStyle.Faint);
-        }
-        else
-        {
-            var here = Dalamud.ClientState.TerritoryType == selectedVendor.Location.TerritoryId;
-            Ui.RowText(selectedVendor.ZoneName, rowHeight, here ? success : s.OnSurface);
-            M3Tooltip.Hovered(here ? $"{selectedVendor.ZoneName}\n你当前在此区域。" : selectedVendor.ZoneName);
+            ImGui.TableNextColumn();
+            if (selectedVendor?.Location == null)
+            {
+                Ui.RowText("未知", rowHeight, M3TextStyle.Faint);
+            }
+            else
+            {
+                var here = Dalamud.ClientState.TerritoryType == selectedVendor.Location.TerritoryId;
+                Ui.RowText(selectedVendor.ZoneName, rowHeight, here ? success : s.OnSurface);
+                M3Tooltip.Hovered(here ? $"{selectedVendor.ZoneName}\n你当前在此区域。" : selectedVendor.ZoneName);
+            }
         }
 
         ImGui.TableNextColumn();

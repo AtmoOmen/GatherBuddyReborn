@@ -3,7 +3,6 @@ using GatherBuddy.Config;
 using Lumina.Excel.Sheets;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -23,7 +22,7 @@ public static class CollectableInventoryHelper
     private readonly record struct TurnInItemMetadata(string ItemName, int JobId);
     private static readonly Lock TurnInItemMetadataLock = new();
     private static readonly Dictionary<uint, TurnInItemMetadata> EmptyTurnInItemMetadata = [];
-    private static HashSet<uint>? _collectableShopItemIds;
+    private static Dictionary<uint, int>? _shopMinimumCollectabilities;
     private static HashSet<uint>? _fishItemIds;
     private static Dictionary<uint, TurnInItemMetadata>? _turnInItemMetadata;
     private static bool _turnInItemMetadataInitializing;
@@ -36,7 +35,10 @@ public static class CollectableInventoryHelper
 
     public static void ResetCaches()
     {
-        _collectableShopItemIds = null;
+        lock (TurnInItemMetadataLock)
+        {
+            _shopMinimumCollectabilities = null;
+        }
         _fishItemIds = null;
         _turnInItemMetadata = null;
         _turnInItemMetadataInitializing = false;
@@ -95,20 +97,26 @@ public static class CollectableInventoryHelper
         }
 
         var items = new List<CollectableTurnInItem>();
-        foreach (var group in ItemHelper.GetCurrentInventoryItems()
-                     .Where(item => item.IsCollectable && turnInItemMetadata.ContainsKey(item.BaseItemId))
-                     .GroupBy(item => item.BaseItemId)
-                     .OrderBy(group => group.Key))
+        var counts = new SortedDictionary<uint, int>();
+        foreach (var item in ItemHelper.GetCurrentInventoryItems())
         {
-            var metadata = turnInItemMetadata[group.Key];
-            items.Add(new CollectableTurnInItem(group.Key, metadata.ItemName, group.Count(), metadata.JobId));
+            if (item.IsCollectable && turnInItemMetadata.ContainsKey(item.BaseItemId))
+            {
+                counts[item.BaseItemId] = counts.TryGetValue(item.BaseItemId, out var existing) ? existing + 1 : 1;
+            }
+        }
+
+        foreach (var (baseItemId, count) in counts)
+        {
+            var metadata = turnInItemMetadata[baseItemId];
+            items.Add(new CollectableTurnInItem(baseItemId, metadata.ItemName, count, metadata.JobId));
         }
 
         return items;
     }
 
 
-    public static unsafe CollectableTurnInThresholdState GetThresholdState(CollectableConfig config)
+    public static CollectableTurnInThresholdState GetThresholdState(CollectableConfig config)
     {
         if (!config.AutoTurnInCollectables)
         {
@@ -122,8 +130,14 @@ public static class CollectableInventoryHelper
             return new CollectableTurnInThresholdState(0, usedSlots, totalSlots, false, config.UseInventoryFullThreshold);
         }
 
-        var collectableCount = ItemHelper.GetCurrentInventoryItems()
-            .Count(item => item.IsCollectable && turnInItemMetadata.ContainsKey(item.BaseItemId));
+        var collectableCount = 0;
+        foreach (var item in ItemHelper.GetCurrentInventoryItems())
+        {
+            if (item.IsCollectable && turnInItemMetadata.ContainsKey(item.BaseItemId))
+            {
+                collectableCount++;
+            }
+        }
 
         var thresholdReached = false;
         if (config.UseInventoryFullThreshold)
@@ -168,8 +182,8 @@ public static class CollectableInventoryHelper
             return null;
         }
 
-        var collectableShopItemIds = GetCollectableShopItemIds();
-        if (collectableShopItemIds.Count == 0)
+        var collectableShopItemIds = GetShopMinimumCollectabilities()?.Keys;
+        if (collectableShopItemIds == null || collectableShopItemIds.Count == 0)
         {
             return [];
         }
@@ -206,20 +220,45 @@ public static class CollectableInventoryHelper
         return turnInItemMetadata;
     }
 
-    private static HashSet<uint> GetCollectableShopItemIds()
-    {
-        if (_collectableShopItemIds != null)
-        {
-            return _collectableShopItemIds;
-        }
+    internal static int? GetMinimumShopCollectability(uint itemId)
+        => GetShopMinimumCollectabilities()?.GetValueOrDefault(itemId);
 
-        var shopSheet = Dalamud.GameData.GetSubrowExcelSheet<CollectablesShopItem>();
-        _collectableShopItemIds = shopSheet == null
-            ? []
-            : [.. shopSheet.SelectMany(sheet => sheet)
-                .Select(row => row.Item.RowId)
-                .Where(itemId => itemId != 0)];
-        return _collectableShopItemIds;
+    private static Dictionary<uint, int>? GetShopMinimumCollectabilities()
+    {
+        lock (TurnInItemMetadataLock)
+        {
+            if (_shopMinimumCollectabilities != null)
+            {
+                return _shopMinimumCollectabilities;
+            }
+
+            var sheet = Dalamud.GameData.GetSubrowExcelSheet<CollectablesShopItem>();
+            if (sheet == null)
+            {
+                return null;
+            }
+
+            var minimums = new Dictionary<uint, int>();
+            foreach (var group in sheet)
+            {
+                foreach (var row in group)
+                {
+                    var itemId = row.Item.RowId;
+                    if (itemId == 0)
+                    {
+                        continue;
+                    }
+
+                    var minimum = row.CollectablesShopRefine.ValueNullable?.LowCollectability ?? 0;
+                    if (!minimums.TryGetValue(itemId, out var existing) || minimum < existing)
+                    {
+                        minimums[itemId] = minimum;
+                    }
+                }
+            }
+
+            return _shopMinimumCollectabilities = minimums;
+        }
     }
 
     private static HashSet<uint> GetFishItemIds()
@@ -230,9 +269,18 @@ public static class CollectableInventoryHelper
         }
 
         var fishSheet = Dalamud.GameData.GetExcelSheet<FishParameter>();
-        _fishItemIds = fishSheet == null
-            ? []
-            : [.. fishSheet.Select(row => row.Item.RowId).Where(itemId => itemId != 0)];
+        _fishItemIds = [];
+        if (fishSheet != null)
+        {
+            foreach (var row in fishSheet)
+            {
+                if (row.Item.RowId != 0)
+                {
+                    _fishItemIds.Add(row.Item.RowId);
+                }
+            }
+        }
+
         return _fishItemIds;
     }
 

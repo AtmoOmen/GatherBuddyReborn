@@ -3,6 +3,7 @@ using Dalamud.Game.ClientState.Objects.Types;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
+using GatherBuddy.AutoGather.Helpers;
 using GatherBuddy.Automation;
 using GatherBuddy.Classes;
 using GatherBuddy.CustomInfo;
@@ -14,7 +15,6 @@ using GatherBuddy.SeFunctions;
 using GatherBuddy.Utilities;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
@@ -902,17 +902,30 @@ namespace GatherBuddy.AutoGather
             var aetheryte = location.ClosestAetheryte;
 
             var territory = location.Territory;
-            if (ForcedAetherytes.ZonesWithoutAetherytes.FirstOrDefault(x => x.ZoneId == territory.Id).AetheryteId is var alt && alt > 0)
+            var forcedIndex = Array.FindIndex(ForcedAetherytes.ZonesWithoutAetherytes, x => x.ZoneId == territory.Id);
+            if (forcedIndex >= 0 && ForcedAetherytes.ZonesWithoutAetherytes[forcedIndex].AetheryteId is var alt && alt > 0)
             {
                 territory = GatherBuddy.GameData.Aetherytes[alt].Territory;
             }
 
             if (aetheryte == null || !Teleporter.IsAttuned(aetheryte.Id) || aetheryte.Territory != territory)
             {
-                aetheryte = territory.Aetherytes
-                    .Where(a => Teleporter.IsAttuned(a.Id))
-                    .OrderBy(a => a.WorldDistance(territory.Id, location.IntegralXCoord, location.IntegralYCoord))
-                    .FirstOrDefault();
+                aetheryte = null;
+                var bestDistance = 0;
+                foreach (var a in territory.Aetherytes)
+                {
+                    if (!Teleporter.IsAttuned(a.Id))
+                    {
+                        continue;
+                    }
+
+                    var distance = a.WorldDistance(territory.Id, location.IntegralXCoord, location.IntegralYCoord);
+                    if (aetheryte == null || distance < bestDistance)
+                    {
+                        aetheryte = a;
+                        bestDistance = distance;
+                    }
+                }
             }
 
             return aetheryte;

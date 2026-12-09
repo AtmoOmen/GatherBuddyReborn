@@ -3,7 +3,7 @@
   "Name": "GatherBuddy Reborn",
   "InternalName": "GatherBuddyReborn",
   "RepoUrl": "https://github.com/FFXIV-CombatReborn/GatherBuddyReborn",
-  "Description": "添加多种命令, 可按物品名称查找采集点、鱼类及其位置, 并提供界面追踪特殊刷新时间与天气条件, 还可基于指定清单和条件自动采集物品, 自动采集需要 vnavmesh",
+  "Description": "添加多种命令, 可按物品名称查找采集点、鱼类及其位置, 并提供界面追踪特殊刷新时间与天气条件, 还可基于指定清单和条件自动采集物品, 自动采集需要 NavReborn 或 vnavmesh",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 15,
   "TestingDalamudApiLevel": 15,

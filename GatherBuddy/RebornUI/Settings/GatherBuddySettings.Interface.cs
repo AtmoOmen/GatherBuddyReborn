@@ -17,17 +17,19 @@ internal sealed partial class GatherBuddySettings
             new M3SettingsGroup("theme", "主题", FontAwesomeIcon.Palette, "应用于所有 GatherBuddy Reborn 和 Vulcan 窗口。",
                 Custom("Accent color color theme scheme 强调色 颜色 主题 配色", DrawAccentColor),
                 Custom("Text size scale font 文字大小 字号 字体", () => SettingRows.Slider("文字大小", "在 Dalamud 的字号基础上缩放文字。",
-                    Config.UiTextScale, 0.75f, 2f, "%.2fx", v => Config.UiTextScale = MathF.Round(v, 2))),
+                    Config.UiTextScale, 0.75f, 2f, "%.2fx", v => Config.UiTextScale = MathF.Round(v, 2), 0.05f)),
                 Custom("Control size element scale buttons switches 控件大小 缩放 按钮 开关", () => SettingRows.Slider("控件大小",
                     "缩放按钮、开关、输入框和其他控件。",
-                    Config.UiElementScale, 0.75f, 2f, "%.2fx", v => Config.UiElementScale = MathF.Round(v, 2))),
+                    Config.UiElementScale, 0.75f, 2f, "%.2fx", v => Config.UiElementScale = MathF.Round(v, 2), 0.05f)),
                 Custom("Spacing padding scale 间距 留白 缩放", () => SettingRows.Slider("间距", "调整各元素之间的间距而不改变其大小。",
-                    Config.UiPaddingScale, 0.5f, 2f, "%.2fx", v => Config.UiPaddingScale = MathF.Round(v, 2))),
+                    Config.UiPaddingScale, 0.5f, 2f, "%.2fx", v => Config.UiPaddingScale = MathF.Round(v, 2), 0.05f)),
                 Custom("Animation length motion 动画时长 动效", () => SettingRows.Slider("动画时长",
                     "调整折叠窗口、打开卡片等动画的时长；设为 0% 可关闭动画。",
-                    Config.UiMotionScale * 100f, 0f, 200f, "%.0f%%", v => Config.UiMotionScale = MathF.Round(v) / 100f, 1f)),
-                Toggle("紧凑布局", "减少留白和行高，说明改为悬停显示，以便放下更多内容。",
-                    () => Config.UiCompactLayout, v => Config.UiCompactLayout = v, "density dense tight tooltips"),
+                    Config.UiMotionScale * 100f, 0f, 200f, "%.0f%%", v => Config.UiMotionScale = MathF.Round(v) / 100f, 5f)),
+                Toggle("紧凑布局", "减少留白和行高，以便在屏幕上显示更多内容。",
+                    () => Config.UiCompactLayout, v => Config.UiCompactLayout = v, "density dense tight"),
+                Toggle("行内显示说明", "在每项设置名称下方显示说明。关闭后改为鼠标悬停时显示。",
+                    () => Config.UiInlineDescriptions, v => Config.UiInlineDescriptions = v, "tooltips supporting text 说明 提示"),
                 Toggle("侧栏仅显示图标", "将侧栏缩为一列图标，悬停时显示名称。",
                     () => Config.UiIconSidebar, v => Config.UiIconSidebar = v, "navigation narrow collapse strip"),
                 Custom("Reset sizes 重置大小", DrawResetSizes)),
@@ -96,8 +98,12 @@ internal sealed partial class GatherBuddySettings
             new M3SettingsGroup("gather_window", "采集窗口", FontAwesomeIcon.ListUl, "显示已固定物品及其出现时段的小窗口。",
                 Toggle("显示采集窗口", "显示一个小窗口，列出已固定的采集物和它们的出现时段。",
                     () => Config.ShowGatherWindow, v => Config.ShowGatherWindow = v),
-                Toggle("将采集窗口固定在左下角", "窗口改为从顶部伸缩，而非从底部伸缩。",
-                    () => Config.GatherWindowBottomAnchor, v => Config.GatherWindowBottomAnchor = v),
+                Custom("Gather window style minimal full 采集窗口样式 精简 完整", DrawGatherWindowStyle),
+                Custom("Gather window transparency opacity background 采集窗口透明度 透明 背景", () => SettingRows.Slider("采集窗口透明度",
+                    "0% 为完全不透明，100% 为完全透明。", Config.GatherWindowTransparencyPercent, 0, 100,
+                    v => Config.GatherWindowTransparencyPercent = v)),
+                Toggle("自动调整采集窗口大小", "自动调整展开后的采集窗口大小以适应物品列表，并禁用手动调整大小。",
+                    () => Config.AutoSizeGatherWindow, v => Config.AutoSizeGatherWindow = v),
                 Toggle("显示采集窗口计时", "在采集窗口中显示物品的出现时段。",
                     () => Config.ShowGatherWindowTimers, v => Config.ShowGatherWindowTimers = v),
                 Toggle("在采集窗口中显示已启用的闹钟",
@@ -131,6 +137,20 @@ internal sealed partial class GatherBuddySettings
                 Custom("Modifier to delete items on right-click 右键删除 修饰键", () => SettingRows.Modifier("右键删除物品的修饰键",
                     "按住此键并右键点击采集窗口中的物品，即可将其移除。",
                     Config.GatherWindowDeleteModifier, v => Config.GatherWindowDeleteModifier = v))),
+            new M3SettingsGroup("node_markers", "采集点标记", FontAwesomeIcon.MapMarkerAlt,
+                "在下一个采集点上显示标记。仅作视觉提示，不会移动角色。",
+                Toggle("高亮下一个采集点",
+                    "自动采集运行时标记下一个采集点。无需 NavReborn 或 vnavmesh 即可使用。",
+                    () => AutoCfg.HighlightNextNode, v => AutoCfg.HighlightNextNode = v, "marker overlay 标记 叠加"),
+                Toggle("从角色连线", "从角色位置向采集点绘制一条连线。",
+                    () => AutoCfg.HighlightDrawLine, v => AutoCfg.HighlightDrawLine = v, "marker overlay 连线",
+                    () => AutoCfg.HighlightNextNode),
+                IntSlider("标记大小", "采集点标记的显示大小。",
+                    () => AutoCfg.NodeMarkerIconSizePercent, v => AutoCfg.NodeMarkerIconSizePercent = v, 50, 200, "marker overlay percent 标记大小"),
+                IntSlider("标记不透明度", "采集点标记的透明程度。",
+                    () => AutoCfg.NodeMarkerOpacityPercent, v => AutoCfg.NodeMarkerOpacityPercent = v, 10, 100, "marker overlay percent 不透明度"),
+                IntSlider("渐隐距离", "靠近采集点时逐渐淡出标记，避免遮挡采集点。设为 0 则不渐隐。",
+                    () => AutoCfg.NodeMarkerFadeDistance, v => AutoCfg.NodeMarkerFadeDistance = v, 0, 100, "marker overlay yalms 渐隐 距离")),
             new M3SettingsGroup("spearfishing", "刺鱼", FontAwesomeIcon.Water, null,
                 Toggle("显示刺鱼助手", "刺鱼时显示刺鱼助手。",
                     () => Config.ShowSpearfishHelper, v => Config.ShowSpearfishHelper = v),
@@ -197,6 +217,22 @@ internal sealed partial class GatherBuddySettings
             seconds, FishRecord.MinBiteTime * 2 / 1000f, FishRecord.MaxBiteTime / 1000f,
             v => Config.FishTimerScale = (ushort)Math.Clamp((int)(v * 1000f + 0.9f), FishRecord.MinBiteTime * 2, FishRecord.MaxBiteTime),
             0.5f, "%.1f", "s");
+    }
+
+    private static readonly M3Segment[] GatherWindowModeSegments = [new("精简"), new("完整")];
+
+    private void DrawGatherWindowStyle()
+    {
+        var index = Config.GatherWindowMode == GatherWindowDisplayMode.Full ? 1 : 0;
+        if (!M3Widgets.RowSegmented("采集窗口样式###Gather window style", ref index, GatherWindowModeSegments,
+                "「精简」模式会隐藏标题栏和折叠控件，并将控制按钮放在自动采集按钮旁。")
+         || index == (Config.GatherWindowMode == GatherWindowDisplayMode.Full ? 1 : 0))
+        {
+            return;
+        }
+
+        Config.GatherWindowMode = index == 1 ? GatherWindowDisplayMode.Full : GatherWindowDisplayMode.Minimal;
+        Config.Save();
     }
 
     private void SetGatherWindowAlarms(bool enabled)

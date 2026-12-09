@@ -143,7 +143,7 @@ public partial class VulcanWindow
             raphaelConfig.SolutionCacheMaxAgeDays, 1, 365, v => raphaelConfig.SolutionCacheMaxAgeDays = v, 1, "天");
 
         if (SettingRows.Switch("最后推进进展",
-                "仅在制作流程末尾使用推进进展的技能。若希望尽量提高可达品质，可关闭此项。 "
+                "仅在制作流程末尾使用推进进展的技能。可能会降低可达品质；若希望达到最高品质，请关闭此项。"
               + "更改此项会清空求解缓存。",
                 raphaelConfig.RaphaelBackloadProgress, v => raphaelConfig.RaphaelBackloadProgress = v))
         {

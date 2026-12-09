@@ -10,6 +10,7 @@ using Lumina.Excel.Sheets;
 using RebornMaterial;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
@@ -39,6 +40,8 @@ public class CraftingListEditor
     }
     private readonly CraftingListDefinition _list;
     private int _searchQuantity = 1;
+    private uint _activeSearchQuantityInputId;
+    private uint _activeRecipeQuantityInputId;
     private Recipe? _selectedRecipe = null;
     private readonly Dictionary<uint, string> _recipeLabels = [];
     private readonly Dictionary<uint, string> _recipeNames = [];
@@ -600,7 +603,7 @@ public class CraftingListEditor
         }
 
         var spacing = ImGui.GetStyle().ItemSpacing.Y;
-        var footerHeight = M3Widgets.ButtonHeight * 2f + 8f * M3.Scale + spacing * 4f;
+        var footerHeight = M3Widgets.ButtonHeight * 3f + 8f * M3.Scale + spacing * 6f;
         var queueHeight = MathF.Max(ImGui.GetContentRegionAvail().Y - footerHeight, ImGui.GetTextLineHeightWithSpacing() * 3f);
         using (var queue = ImRaii.Child("QueueList", new Vector2(-1f, queueHeight), false))
         {
@@ -712,6 +715,21 @@ public class CraftingListEditor
             DrawConfirmFailedMacrosDialog(hardFails);
         }
 
+        var gatherRunning = GatherBuddy.AutoGather?.Enabled == true;
+        if (M3Widgets.Button("##queue_start_gather", gatherRunning ? "Stop Gather" : "Start Gather",
+                gatherRunning ? M3ButtonStyle.Danger : M3ButtonStyle.Tonal, gatherRunning ? FontAwesomeIcon.Stop : FontAwesomeIcon.Leaf, width,
+                tooltip: "Gather the materials for this list without crafting."))
+        {
+            if (gatherRunning)
+            {
+                VulcanGatherPanel.StopGatherFromEditor();
+            }
+            else
+            {
+                VulcanGatherPanel.StartGatherFromEditor(this);
+            }
+        }
+
         var gap = M3.Space1;
         var third = MathF.Floor((width - gap * 2f) / 3f);
         if (ToolButton("##queue_gather_list", "采集清单", FontAwesomeIcon.Leaf, third, M3ButtonStyle.Outlined,
@@ -808,12 +826,14 @@ public class CraftingListEditor
     {
         using var card = M3Card.Begin("##list_info_card", "清单", FontAwesomeIcon.ClipboardList, M3.AccentFor(0));
         var width = CardContentWidth();
-        if (M3TextField.Draw("##listName", "清单名称", ref _editingName, width, 128))
+        using var listId = ImRaii.PushId(_list.ID);
+        var nameField = Ui.TextField("##listName", "清单名称", ref _editingName, width, 128);
+        if (nameField.Changed)
         {
             _nameConflict = false;
         }
 
-        if (ImGui.IsItemDeactivatedAfterEdit())
+        if (nameField.DeactivatedAfterEdit)
         {
             var trimmed = _editingName.Trim();
             if (string.IsNullOrWhiteSpace(trimmed))
@@ -1060,7 +1080,13 @@ public class CraftingListEditor
         DrawRecipePicker(CardContentWidth());
         ImGui.Dummy(new Vector2(0f, M3.Space1));
 
-        M3Widgets.NumberField("##quantity", ref _searchQuantity, M3Widgets.NumberFieldWidth(true), 1, 1);
+        var searchQtyWidth = MathF.Ceiling(Ui.ActiveNumberFieldWidth(
+            ref _activeSearchQuantityInputId,
+            M3Widgets.NumberFieldWidth(_searchQuantity.ToString(CultureInfo.InvariantCulture), true),
+            true));
+        var prevSearchActiveId = ImGuiP.GetActiveID();
+        M3Widgets.NumberField("##quantity", ref _searchQuantity, searchQtyWidth, 1, 1);
+        Ui.TrackActiveInput(ref _activeSearchQuantityInputId, prevSearchActiveId);
         M3Tooltip.Hovered("制作次数");
         ImGui.SameLine(0, M3.Space2);
 
@@ -1259,13 +1285,21 @@ public class CraftingListEditor
         }
 
         var recipeRows = GetRecipeDisplayRows();
+        var quantityWidth = M3Widgets.NumberFieldWidth(true);
+        for (var i = 0; i < _list.Recipes.Count; ++i)
+        {
+            quantityWidth = MathF.Max(quantityWidth, M3Widgets.NumberFieldWidth(_list.Recipes[i].Quantity.ToString(CultureInfo.InvariantCulture), true));
+        }
+
+        quantityWidth = MathF.Ceiling(Ui.ActiveNumberFieldWidth(ref _activeRecipeQuantityInputId, quantityWidth, true));
+
         var clipper = ImGui.ImGuiListClipper();
         clipper.Begin(recipeRows.Count);
         while (clipper.Step())
         {
             for (var i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
             {
-                DrawRecipeListRow(recipeRows[i], indicesToRemove);
+                DrawRecipeListRow(recipeRows[i], indicesToRemove, quantityWidth);
             }
         }
 
@@ -1723,7 +1757,7 @@ public class CraftingListEditor
         return rows;
     }
 
-    private void DrawRecipeListRow(RecipeDisplayRow row, List<int> indicesToRemove)
+    private void DrawRecipeListRow(RecipeDisplayRow row, List<int> indicesToRemove, float quantityWidth)
     {
         if (row.ListIndex >= _list.Recipes.Count)
         {
@@ -1737,7 +1771,6 @@ public class CraftingListEditor
 
         var rowHeight = M3Widgets.NumberFieldHeight;
         var buttonSize = MathF.Min(M3Widgets.IconButtonSize, rowHeight);
-        var quantityWidth = M3Widgets.NumberFieldWidth(true);
         var gap = M3.Space1;
         var rowWidth = CardContentWidth();
         var labelWidth = MathF.Max(60f * scale, rowWidth - quantityWidth - buttonSize * 2f - gap * 2f);
@@ -1803,6 +1836,7 @@ public class CraftingListEditor
         var io = ImGui.GetIO();
         var quantity = item.Quantity;
         var step = io.KeyShift ? 100 : io.KeyCtrl ? 10 : 1;
+        var prevActiveId = ImGuiP.GetActiveID();
         if (M3Widgets.NumberField("##qty", ref quantity, quantityWidth, step, 1))
         {
             quantity = Math.Max(1, quantity);
@@ -1812,6 +1846,8 @@ public class CraftingListEditor
                 SaveListAndRefresh(false);
             }
         }
+
+        Ui.TrackActiveInput(ref _activeRecipeQuantityInputId, prevActiveId);
 
         M3Tooltip.Hovered("点击减号或加号可调整 1。\n按住 Ctrl 调整 10，按住 Shift 调整 100。");
 

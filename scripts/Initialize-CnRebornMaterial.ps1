@@ -6,8 +6,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $url = 'https://github.com/LTS-FFXIV/RebornMaterial.git'
-$tag = '7.5.8.4'
-$commit = '0c74204ecfd6785c27ac53213950c3ad08337e63'
+$tag = '7.5.8.11'
+$commit = 'a413ba956b4241ad17641e5503aa9a29b9bd0078'
 $buildConfiguration = Join-Path (Split-Path -Parent $PSScriptRoot) 'build-configuration'
 $localizationPatch = Join-Path $buildConfiguration 'RebornMaterial.zh-CN.patch'
 $vendor = Join-Path $buildConfiguration 'vendor'

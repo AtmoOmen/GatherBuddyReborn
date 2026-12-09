@@ -1,9 +1,9 @@
 ﻿using Dalamud.Game;
 using GatherBuddy.Classes;
 using GatherBuddy.Utility;
+using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace GatherBuddy.Plugin;
 
@@ -21,19 +21,20 @@ public class Identificator
         const int languageCount = (int)MultiString.SimplifiedChinese + 1;
         var language = (int)GatherBuddy.Language;
         var primary = language is >= 0 and < languageCount ? language : (int)ClientLanguage.English;
-        var languages = Enumerable.Range(0, languageCount)
-            .Select(offset => (ClientLanguage)((primary + offset) % languageCount))
-            .ToArray();
+        var languages = new ClientLanguage[languageCount];
+        for (var offset = 0; offset < languageCount; offset++)
+            languages[offset] = (ClientLanguage)((primary + offset) % languageCount);
 
-        _gatherableFromLanguage = [.. languages.Select(CreateGatherableDictionary)];
-        _fishFromLanguage = [.. languages.Select(CreateFishDictionary)];
+        _gatherableFromLanguage = Array.ConvertAll(languages, CreateGatherableDictionary);
+        _fishFromLanguage = Array.ConvertAll(languages, CreateFishDictionary);
     }
 
     private FrozenDictionary<string, Gatherable> CreateGatherableDictionary(ClientLanguage l)
     {
         var dict = new Dictionary<string, Gatherable>(_data.Gatherables.Count);
-        foreach (var (gatherable, localizedName) in _data.Gatherables.Values.Select(g => (g, g.Name[l])))
+        foreach (var gatherable in _data.Gatherables.Values)
         {
+            var localizedName = gatherable.Name[l];
             if (string.IsNullOrWhiteSpace(localizedName))
             {
                 continue;
@@ -58,8 +59,9 @@ public class Identificator
     private FrozenDictionary<string, Fish> CreateFishDictionary(ClientLanguage l)
     {
         var dict = new Dictionary<string, Fish>(_data.Fishes.Count);
-        foreach (var (fish, localizedName) in _data.Fishes.Values.Select(f => (f, f.Name[l])))
+        foreach (var fish in _data.Fishes.Values)
         {
+            var localizedName = fish.Name[l];
             if (string.IsNullOrWhiteSpace(localizedName))
             {
                 continue;

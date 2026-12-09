@@ -11,7 +11,6 @@ using Lumina.Excel;
 using Lumina.Excel.Sheets;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Numerics;
 using DalamudObjectKind = global::Dalamud.Game.ClientState.Objects.Enums.ObjectKind;
 using ValueType = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType;
@@ -493,7 +492,7 @@ public static class VendorInteractionHelper
         }
 
         selectItem[1].UInt = (uint)liveItemIndex;
-        addon->FireCallback(3, selectItem);
+        addon->FireCallback(3, selectItem, true);
         return true;
     }
 
@@ -509,7 +508,14 @@ public static class VendorInteractionHelper
         var batchQuantity = (int)Math.Max(1u, quantity);
         if (GenericHelpers.TryGetAddonByName("ShopExchangeItem", out var itemShop) && itemShop->IsVisible)
         {
-            Callback.Fire(itemShop, true, 0, itemIndex, batchQuantity, 0);
+            var values = stackalloc AtkValue[]
+            {
+                new() { Type = ValueType.Int, Int = 0 },
+                new() { Type = ValueType.Int, Int = itemIndex },
+                new() { Type = ValueType.Int, Int = batchQuantity },
+                default,
+            };
+            itemShop->FireCallback(4, values, true);
             return true;
         }
 
@@ -527,7 +533,14 @@ public static class VendorInteractionHelper
                 GatherBuddy.Log.Debug($"[VendorInteractionHelper] Remapped ShopExchangeCurrency row from stored index {itemIndex} to live index {liveItemIndex} for requested item {requestedItemId}");
             }
 
-            Callback.Fire(currencyShop, true, 0, liveItemIndex, batchQuantity, 0);
+            var values = stackalloc AtkValue[]
+            {
+                new() { Type = ValueType.Int, Int = 0 },
+                new() { Type = ValueType.Int, Int = liveItemIndex },
+                new() { Type = ValueType.Int, Int = batchQuantity },
+                default,
+            };
+            currencyShop->FireCallback(4, values, true);
             return true;
         }
 
@@ -558,7 +571,7 @@ public static class VendorInteractionHelper
         }
 
         var reader = new VendorGrandCompanyExchangeReader(addon);
-        var targetItem = reader.Items.FirstOrDefault(item => item.ItemId == requestedItemId);
+        var targetItem = reader.Items.Find(item => item.ItemId == requestedItemId);
         if (targetItem == null)
         {
             error = $"在当前的国防联军交易所行中找不到请求的物品 {requestedItemId}。";
@@ -580,11 +593,35 @@ public static class VendorInteractionHelper
 
         if (opensCurrencyExchange)
         {
-            Callback.Fire(addon, true, 0, targetItem.Index, 1, 0, true, true, targetItem.ItemId, targetItem.IconId, targetItem.SealCost);
+            var values = stackalloc AtkValue[]
+            {
+                new() { Type = ValueType.Int, Int = 0 },
+                new() { Type = ValueType.Int, Int = targetItem.Index },
+                new() { Type = ValueType.Int, Int = 1 },
+                default,
+                new() { Type = ValueType.Bool, Byte = 1 },
+                new() { Type = ValueType.Bool, Byte = 1 },
+                new() { Type = ValueType.UInt, UInt = targetItem.ItemId },
+                new() { Type = ValueType.UInt, UInt = targetItem.IconId },
+                new() { Type = ValueType.UInt, UInt = targetItem.SealCost },
+            };
+            addon->FireCallback(9, values, true);
         }
         else
         {
-            Callback.Fire(addon, true, 0, targetItem.Index, (int)selectedQuantity, 0, true, false, 0, 0, 0);
+            var values = stackalloc AtkValue[]
+            {
+                new() { Type = ValueType.Int, Int = 0 },
+                new() { Type = ValueType.Int, Int = targetItem.Index },
+                new() { Type = ValueType.Int, Int = (int)selectedQuantity },
+                default,
+                new() { Type = ValueType.Bool, Byte = 1 },
+                new() { Type = ValueType.Bool, Byte = 0 },
+                default,
+                default,
+                default,
+            };
+            addon->FireCallback(9, values, true);
         }
         return true;
     }
@@ -644,12 +681,17 @@ public static class VendorInteractionHelper
             return false;
         }
 
-        if (TryCheckSelectYesnoConfirmationBox(addon))
+        var master = new AddonMaster.SelectYesno((nint)addon);
+        if (!addon->YesButton->IsEnabled)
         {
-            return true;
+            master.CheckConfirmBox();
+            if (!addon->YesButton->IsEnabled)
+            {
+                return false;
+            }
         }
 
-        new AddonMaster.SelectYesno((nint)addon).Yes();
+        master.Yes();
         return true;
     }
 
@@ -802,6 +844,21 @@ public static class VendorInteractionHelper
         var customTalkSheet = Dalamud.GameData.GetExcelSheet<CustomTalk>();
         if (menuEntry.Is<CustomTalk>() && customTalkSheet != null && customTalkSheet.TryGetRow(menuEntry.RowId, out var customTalk))
         {
+            if (shopType == VendorMenuShopType.SpecialShop && menuEntry.RowId is 721479 or 721480
+             && Array.IndexOf(VendorShopResolver.ShadowbringersGemstoneShops, (npcId, shopId)) >= 0)
+            {
+                return true;
+            }
+
+            if (shopType == VendorMenuShopType.SpecialShop && menuEntry.RowId is 721619 or 721620)
+            {
+                var fateShopSheet = Dalamud.GameData.GetExcelSheet<FateShop>();
+                if (fateShopSheet != null && fateShopSheet.TryGetRow(npcId, out var fateShop) && ContainsSpecialShop(fateShop, shopId))
+                {
+                    return true;
+                }
+            }
+
             if (TryBuildShopMenuSelectionPath(npcId, customTalk.SpecialLinks, shopType, shopId, out menuIndices))
             {
                 return true;
@@ -850,7 +907,7 @@ public static class VendorInteractionHelper
         {
             return fateShopSheet != null
                 && fateShopSheet.TryGetRow(menuEntry.RowId, out var fateShop)
-                && fateShop.SpecialShop.Any(specialShop => specialShop.RowId == shopId);
+                && ContainsSpecialShop(fateShop, shopId);
         }
 
         if (menuEntry.RowId != npcId || fateShopSheet == null || !fateShopSheet.TryGetRow(menuEntry.RowId, out var npcFateShop))
@@ -858,13 +915,26 @@ public static class VendorInteractionHelper
             return false;
         }
 
-        var matched = npcFateShop.SpecialShop.Any(specialShop => specialShop.RowId == shopId);
+        var matched = ContainsSpecialShop(npcFateShop, shopId);
         if (matched)
         {
             GatherBuddy.Log.Debug($"[VendorInteractionHelper] Matched special shop {shopId} via untyped FateShop row {menuEntry.RowId} for vendor {npcId}");
         }
 
         return matched;
+    }
+
+    private static bool ContainsSpecialShop(FateShop fateShop, uint shopId)
+    {
+        foreach (var specialShop in fateShop.SpecialShop)
+        {
+            if (specialShop.RowId == shopId)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string DescribeMenuShopType(VendorMenuShopType shopType)
@@ -882,10 +952,15 @@ public static class VendorInteractionHelper
     private static unsafe bool TryGetVisibleMenuRowIds(uint npcId, IReadOnlyList<RowRef> menuEntries, out List<uint> visibleMenuRowIds)
     {
         visibleMenuRowIds = [];
-        var candidateRowIds = menuEntries
-            .Where(entry => IsSelectableMenuEntry(npcId, entry))
-            .Select(entry => entry.RowId)
-            .ToHashSet();
+        var candidateRowIds = new HashSet<uint>();
+        foreach (var entry in menuEntries)
+        {
+            if (IsSelectableMenuEntry(npcId, entry))
+            {
+                candidateRowIds.Add(entry.RowId);
+            }
+        }
+
         if (candidateRowIds.Count == 0)
         {
             return false;
@@ -1083,39 +1158,6 @@ public static class VendorInteractionHelper
             ValueType.Int => (uint)Math.Max(0, value.Int),
             _ => 0,
         };
-    }
-
-    private static unsafe bool TryCheckSelectYesnoConfirmationBox(AddonSelectYesno* addon)
-    {
-        var checkbox = addon->ConfirmCheckBox;
-        if (checkbox == null || checkbox->AtkResNode == null || !checkbox->AtkResNode->IsVisible() || checkbox->IsChecked)
-        {
-            return false;
-        }
-
-        if (!checkbox->IsEnabled)
-        {
-            return false;
-        }
-
-        var checkboxNode = checkbox->OwnerNode;
-        if (checkboxNode == null)
-        {
-            return false;
-        }
-
-        var eventPointer = checkboxNode->AtkResNode.AtkEventManager.Event;
-        if (eventPointer == null)
-        {
-            return false;
-        }
-
-        var atkEvent = (AtkEvent*)eventPointer;
-        var data = stackalloc AtkEventData[1];
-        data[0] = default;
-        addon->AtkUnitBase.ReceiveEvent(atkEvent->State.EventType, (int)atkEvent->Param, atkEvent, data);
-        checkbox->SetChecked(true);
-        return true;
     }
 
     private static unsafe bool IsGrandCompanyTabSelected(uint baseNodeId, int tabIndex, string tabType, out string? error)

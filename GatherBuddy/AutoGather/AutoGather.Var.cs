@@ -203,6 +203,9 @@ namespace GatherBuddy.AutoGather
         }
 
         public string AutoStatus { get; private set; } = "空闲中...";
+
+        public IGatherable? CurrentGatherItem
+            => _activeItemList.IsInitialized ? _activeItemList.CurrentOrDefault.Item : null;
         public int LastCollectability = 0;
         public int LastIntegrity = 0;
         private bool LuckUsed;

@@ -1,6 +1,6 @@
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
-using GatherBuddy.AutoGather.Extensions;
+using GatherBuddy.AutoGather;
 using GatherBuddy.AutoGather.Helpers;
 using GatherBuddy.AutoGather.Lists;
 using GatherBuddy.Classes;
@@ -16,6 +16,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using ImRaii = Dalamud.Interface.Utility.Raii.ImRaii;
 
@@ -23,11 +24,6 @@ namespace GatherBuddy.Gui;
 
 public partial class Interface
 {
-    private record class AutoGatherListsDragDropData(AutoGatherList List, IGatherable Item, int ItemIdx)
-    {
-        public static string Label => "AutoGatherListItem";
-    }
-
     private class AutoGatherListsCache : IDisposable
     {
         public AutoGatherListsCache()
@@ -146,6 +142,8 @@ public partial class Interface
         public int NewGatherableIdx;
         public string ItemFilter = string.Empty;
         public AutoGatherList? ItemFilterList;
+        public AutoGatherList? ExcludedList;
+        public int ExcludedListCount = -1;
     }
 
     private readonly AutoGatherListsCache _autoGatherListsCache;
@@ -153,10 +151,18 @@ public partial class Interface
     public AutoGatherList? CurrentAutoGatherList
         => _autoGatherListsCache.Selector.Selected;
 
+    public void SelectAutoGatherList(AutoGatherList? list)
+        => _autoGatherListsCache.Selector.Select(list);
+
     public static CraftingListDefinition? CurrentCraftingList
         => _plugin._vulcanWindow?.CurrentCraftingList;
 
-    private static readonly string[] AutoGatherItemColumns = ["##drag", "##delete", "启用", "物品", "持有", "目标数量", "采集地点"];
+    private static readonly M3Segment[] AutoGatherSortSegments =
+    [
+        new("默认", FontAwesomeIcon.ListOl, "按清单顺序显示所有物品。拖动左侧把手可调整顺序。"),
+        new("按地区排序", FontAwesomeIcon.MapMarkedAlt, "将物品按地区/区域折叠分组显示。"),
+        new("按刷新时间排序", FontAwesomeIcon.Clock, "按即将刷新和当前可采集的节点时间排序。"),
+    ];
 
     private void DrawAutoGatherListsLine()
     {
@@ -217,12 +223,10 @@ public partial class Interface
         row.Next(M3Widgets.IconButtonSize, M3.Space1);
         if (M3Widgets.IconButton("##discord", FontAwesomeIcon.Comments, "打开自动采集支持 Discord"))
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = "https://discord.gg/p54TZMPnC9",
-                UseShellExecute = true,
-            });
+            OpenDiscord();
         }
+
+        GatherBuddy.VulcanGatherPanel?.DrawQuickSettingsButton();
     }
 
     private static void ImportTeamCraftList(AutoGatherList list)
@@ -319,6 +323,10 @@ public partial class Interface
 
             M3Snackbar.Show(added == 0 ? "剪贴板中没有找到可采集物品。" : $"已从 TeamCraft 添加 {added} 个物品。",
                 severity: added == 0 ? M3Severity.Warning : M3Severity.Neutral);
+            if (added > 0)
+            {
+                GatherBuddy.VulcanGatherPanel?.InvalidateCache();
+            }
         }
         catch (Exception e)
         {
@@ -337,6 +345,7 @@ public partial class Interface
 
     private void DrawAutoGatherList(AutoGatherList list)
     {
+        using var listId = ImRaii.PushId(RuntimeHelpers.GetHashCode(list));
         if (Ui.CommitField("##listName", "名称", list.Name, out var newName, SetInputWidth, 64))
         {
             _plugin.AutoGatherListsManager.ChangeName(list, newName);
@@ -371,6 +380,9 @@ public partial class Interface
             "背包中的数量达到目标后，从清单移除对应的已启用物品。",
             list.RemoveCompletedItems, v => _plugin.AutoGatherListsManager.SetRemoveCompletedItems(list, v));
 
+        ImGui.Dummy(new Vector2(0, M3.Space1));
+        GatherBuddy.VulcanGatherPanel?.DrawRequirementsStrip(list.Items);
+
         if (!ReferenceEquals(_autoGatherListsCache.ItemFilterList, list))
         {
             _autoGatherListsCache.ItemFilterList = list;
@@ -386,19 +398,28 @@ public partial class Interface
 
         M3Tooltip.Hovered("按名称筛选物品。搜索时无法调整顺序。");
 
-        var filterKeywords = _autoGatherListsCache.ItemFilter.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var filteringItems = filterKeywords.Length > 0;
+        var filteringItems = !string.IsNullOrWhiteSpace(_autoGatherListsCache.ItemFilter);
         var visibleItemIndices = new List<int>(list.Items.Count);
-        for (var i = 0; i < list.Items.Count; ++i)
+        if (!filteringItems)
         {
-            var itemName = list.Items[i].Name[GatherBuddy.Language].ToString();
-            if (Array.TrueForAll(filterKeywords, keyword => itemName.Contains(keyword, StringComparison.OrdinalIgnoreCase)))
+            for (var i = 0; i < list.Items.Count; ++i)
             {
                 visibleItemIndices.Add(i);
             }
         }
+        else
+        {
+            var filterKeywords = _autoGatherListsCache.ItemFilter.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            for (var i = 0; i < list.Items.Count; ++i)
+            {
+                var itemName = list.Items[i].Name[GatherBuddy.Language].ToString();
+                if (Array.TrueForAll(filterKeywords, keyword => itemName.Contains(keyword, StringComparison.OrdinalIgnoreCase)))
+                {
+                    visibleItemIndices.Add(i);
+                }
+            }
+        }
 
-        var visibleItems = visibleItemIndices.ConvertAll(index => list.Items[index]);
         var rowTop = ImGui.GetItemRectMin().Y;
         var rowHeight = ImGui.GetItemRectSize().Y;
 
@@ -409,228 +430,78 @@ public partial class Interface
         }
 
         SameRow(M3Widgets.IconButtonSize);
-        if (M3Widgets.IconButton("##enableVisible", FontAwesomeIcon.Check, "启用当前显示的物品", enabled: visibleItems.Count > 0))
+        if (M3Widgets.IconButton("##enableVisible", FontAwesomeIcon.Check, "启用当前显示的物品", enabled: visibleItemIndices.Count > 0))
         {
+            var visibleItems = visibleItemIndices.ConvertAll(index => list.Items[index]);
             _plugin.AutoGatherListsManager.ChangeEnabled(list, visibleItems, true);
+            GatherBuddy.VulcanGatherPanel?.InvalidateCache();
         }
 
         SameRow(M3Widgets.IconButtonSize);
-        if (M3Widgets.IconButton("##disableVisible", FontAwesomeIcon.Ban, "禁用当前显示的物品", enabled: visibleItems.Count > 0))
+        if (M3Widgets.IconButton("##disableVisible", FontAwesomeIcon.Ban, "禁用当前显示的物品", enabled: visibleItemIndices.Count > 0))
         {
+            var visibleItems = visibleItemIndices.ConvertAll(index => list.Items[index]);
             _plugin.AutoGatherListsManager.ChangeEnabled(list, visibleItems, false);
+            GatherBuddy.VulcanGatherPanel?.InvalidateCache();
         }
 
         SameRow(ImGui.GetTextLineHeight());
-        M3Text.Draw(filteringItems ? $"显示 {visibleItems.Count} / {list.Items.Count} 项" : $"共 {list.Items.Count} 项", M3TextStyle.Muted);
+        M3Text.Draw(filteringItems ? $"显示 {visibleItemIndices.Count} / {list.Items.Count} 项" : $"共 {list.Items.Count} 项", M3TextStyle.Muted);
 
-        var excludedGatherables = new List<IGatherable>(list.Items.Count);
-        foreach (var listItem in list.Items)
+        if (!ReferenceEquals(_autoGatherListsCache.ExcludedList, list) || _autoGatherListsCache.ExcludedListCount != list.Items.Count)
         {
-            if (listItem is Gatherable)
+            var excludedGatherables = new List<IGatherable>(list.Items.Count);
+            foreach (var listItem in list.Items)
             {
-                excludedGatherables.Add(listItem);
+                if (listItem is Gatherable)
+                {
+                    excludedGatherables.Add(listItem);
+                }
             }
+
+            _autoGatherListsCache.SetExcludedGatherbales(excludedGatherables);
+            _autoGatherListsCache.ExcludedList = list;
+            _autoGatherListsCache.ExcludedListCount = list.Items.Count;
         }
 
-        _autoGatherListsCache.SetExcludedGatherbales(excludedGatherables);
-        DrawAutoGatherItemTable(list, visibleItemIndices, filteringItems);
+        var gatherables = _autoGatherListsCache.FilteredGatherables;
+        var addRow = new Ui.Row(M3Widgets.ComboHeight);
+        addRow.Place(ImGui.GetFrameHeight());
+        if (M3Widgets.IconButton("##add", FontAwesomeIcon.Plus, "将选中的物品添加到清单末尾", M3ButtonStyle.Tonal,
+                diameter: ImGui.GetFrameHeight(), enabled: _autoGatherListsCache.NewGatherableIdx < gatherables.Count))
+        {
+            _plugin.AutoGatherListsManager.AddItem(list, gatherables[_autoGatherListsCache.NewGatherableIdx]);
+            GatherBuddy.VulcanGatherPanel?.InvalidateCache();
+        }
+
+        addRow.Next(M3Widgets.ComboHeight, M3.Space1);
+        var idx = _autoGatherListsCache.NewGatherableIdx;
+        if (DrawFilteredGatherableCombo("##newItem", ref idx, "添加物品", SetInputWidth * 1.25f))
+        {
+            _autoGatherListsCache.NewGatherableIdx = idx;
+            _plugin.AutoGatherListsManager.AddItem(list, gatherables[idx]);
+            GatherBuddy.VulcanGatherPanel?.InvalidateCache();
+        }
+
+        var sortMode = (int)GatherBuddy.Config.AutoGatherConfig.AutoGatherListSort;
+        var segWidth = M3Widgets.SegmentedWidth(AutoGatherSortSegments);
+        addRow.Next(M3Widgets.SegmentedHeight, M3.Space2);
+        var pickedSort = M3Widgets.SegmentedButtons("##agSortMode", AutoGatherSortSegments, sortMode, segWidth);
+        if (pickedSort >= 0 && pickedSort != sortMode)
+        {
+            GatherBuddy.Config.AutoGatherConfig.AutoGatherListSort = (AutoGatherConfig.AutoGatherListSortMode)pickedSort;
+            GatherBuddy.Config.Save();
+            GatherBuddy.VulcanGatherPanel?.InvalidateCache();
+        }
+
+        ImGui.Dummy(new Vector2(0, M3.Space1));
+        GatherBuddy.VulcanGatherPanel?.DrawDetailedItemTable(list, visibleItemIndices, _autoGatherListsCache.ItemFilter, filteringItems);
     }
 
     private bool DrawFilteredGatherableCombo(string id, ref int index, string emptyText, float width)
     {
         var gatherables = _autoGatherListsCache.FilteredGatherables;
         return M3Widgets.Combo(id, ref index, gatherables.Count, i => gatherables[i].Name[GatherBuddy.Language], width, emptyText, true);
-    }
-
-    private void DrawAutoGatherItemTable(AutoGatherList list, List<int> visibleItemIndices, bool filteringItems)
-    {
-        var gatherables = _autoGatherListsCache.FilteredGatherables;
-        int changeIndex = -1, changeItemIndex = -1, deleteIndex = -1;
-        var comboWidth = SetInputWidth * 1.25f;
-        var rowHeight = M3Widgets.NumberFieldHeight;
-
-        using (var style = M3Table.PushStyle())
-        using (var table = ImRaii.Table("##autoGatherItems", AutoGatherItemColumns.Length,
-                   ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.ScrollX))
-        {
-            if (table)
-            {
-                foreach (var column in AutoGatherItemColumns)
-                {
-                    ImGui.TableSetupColumn(column);
-                }
-
-                var headerHeight = list.Items.Count > 0 ? M3Widgets.CheckboxHitSize().Y : 0f;
-                ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
-                foreach (var column in AutoGatherItemColumns)
-                {
-                    ImGui.TableNextColumn();
-                    if (column == "启用" && list.Items.Count > 0)
-                    {
-                        var allEnabled = true;
-                        var anyEnabled = false;
-                        foreach (var listItem in list.Items)
-                        {
-                            if (list.EnabledItems[listItem])
-                            {
-                                anyEnabled = true;
-                            }
-                            else
-                            {
-                                allEnabled = false;
-                            }
-                        }
-
-                        if (M3Widgets.Checkbox("##allEnabled", ref allEnabled, mixed: !allEnabled && anyEnabled))
-                        {
-                            _plugin.AutoGatherListsManager.ChangeEnabled(list, [.. list.Items], allEnabled);
-                        }
-
-                        M3Tooltip.Hovered((allEnabled ? "禁用" : "启用") + " 列表中的所有物品");
-                    }
-                    else if (!column.StartsWith("##"))
-                    {
-                        Ui.TableHeader(column, headerHeight);
-                    }
-                }
-
-                foreach (var i in visibleItemIndices)
-                {
-                    var item = list.Items[i];
-                    using var id = ImRaii.PushId((int)item.ItemId);
-
-                    ImGui.TableNextColumn();
-                    DrawAutoGatherItemHandle(list, item, i, filteringItems, rowHeight);
-
-                    ImGui.TableNextColumn();
-                    Ui.CenterInRow(rowHeight, ImGui.GetFrameHeight());
-                    if (M3Widgets.IconButton("##delete", FontAwesomeIcon.Trash, "从清单中移除此物品", diameter: ImGui.GetFrameHeight()))
-                    {
-                        deleteIndex = i;
-                    }
-
-                    ImGui.TableNextColumn();
-                    Ui.CenterInRow(rowHeight, M3Widgets.CheckboxHitSize().Y);
-                    var enabled = list.EnabledItems[item];
-                    if (M3Widgets.Checkbox("##enabled", ref enabled))
-                    {
-                        _plugin.AutoGatherListsManager.ChangeEnabled(list, item, enabled);
-                    }
-
-                    ImGui.TableNextColumn();
-                    Ui.CenterInRow(rowHeight, M3Widgets.ComboHeight);
-                    var newIdx = -1;
-                    if (DrawFilteredGatherableCombo("##item", ref newIdx, item.Name[GatherBuddy.Language], comboWidth) && newIdx >= 0)
-                    {
-                        changeIndex = i;
-                        changeItemIndex = newIdx;
-                    }
-
-                    ImGui.TableNextColumn();
-                    var invTotal = item.GetTotalCount(list.UsesRetainerInventory);
-                    var quantity = list.Quantities.TryGetValue(item, out var q) ? (int)q : 1;
-                    Ui.RightAligned(invTotal.ToString("N0"), rowHeight: rowHeight);
-                    M3Tooltip.Hovered(list.UsesRetainerInventory ? "背包和雇员持有数量" : "背包持有数量");
-
-                    ImGui.TableNextColumn();
-                    if (M3Widgets.NumberField("##quantity", ref quantity, 120f * M3.Scale, 1, 1, int.MaxValue))
-                    {
-                        _plugin.AutoGatherListsManager.ChangeQuantity(list, item, (uint)Math.Max(1, quantity));
-                    }
-
-                    ImGui.TableNextColumn();
-                    Ui.CenterInRow(rowHeight, M3Widgets.ComboHeight);
-                    if (DrawLocationInput(item, list.PreferredLocations.GetValueOrDefault(item), out var newLoc))
-                    {
-                        _plugin.AutoGatherListsManager.ChangePreferredLocation(list, item, newLoc);
-                    }
-                }
-
-                using var addId = ImRaii.PushId(-1);
-                ImGui.TableNextColumn();
-                ImGui.TableNextColumn();
-                Ui.CenterInRow(M3Widgets.ComboHeight, ImGui.GetFrameHeight());
-                if (M3Widgets.IconButton("##add", FontAwesomeIcon.Plus, "将选中的物品添加到清单末尾", M3ButtonStyle.Tonal,
-                        diameter: ImGui.GetFrameHeight(), enabled: _autoGatherListsCache.NewGatherableIdx < gatherables.Count))
-                {
-                    _plugin.AutoGatherListsManager.AddItem(list, gatherables[_autoGatherListsCache.NewGatherableIdx]);
-                }
-
-                ImGui.TableNextColumn();
-                ImGui.TableNextColumn();
-                var idx = _autoGatherListsCache.NewGatherableIdx;
-                if (DrawFilteredGatherableCombo("##newItem", ref idx, "添加物品", comboWidth))
-                {
-                    _autoGatherListsCache.NewGatherableIdx = idx;
-                    _plugin.AutoGatherListsManager.AddItem(list, gatherables[idx]);
-                }
-            }
-        }
-
-        if (visibleItemIndices.Count == 0 && list.Items.Count > 0)
-        {
-            M3Text.Draw("没有符合搜索条件的物品。", M3TextStyle.Faint);
-        }
-
-        if (deleteIndex >= 0)
-        {
-            _plugin.AutoGatherListsManager.RemoveItem(list, deleteIndex);
-        }
-
-        if (changeIndex >= 0)
-        {
-            _plugin.AutoGatherListsManager.ChangeItem(list, gatherables[changeItemIndex], changeIndex);
-        }
-    }
-
-    private void DrawAutoGatherItemHandle(AutoGatherList list, IGatherable item, int index, bool filteringItems, float height)
-    {
-        var size = new Vector2(M3Draw.MeasureIcon(FontAwesomeIcon.GripVertical).X + M3.Space2, height);
-        var min = ImGui.GetCursorScreenPos();
-        ImGui.InvisibleButton("##handle", size);
-        var hovered = ImGui.IsItemHovered();
-        M3Draw.IconCentered(ImGui.GetWindowDrawList(), FontAwesomeIcon.GripVertical, min, min + size,
-            filteringItems ? M3Text.ColorOf(M3TextStyle.Faint) : hovered ? M3.Scheme.OnSurface : M3.Scheme.OnSurfaceVariant);
-        if (filteringItems)
-        {
-            M3Tooltip.Hovered("清空搜索后即可调整物品顺序。");
-            return;
-        }
-
-        if (hovered)
-        {
-            ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeNs);
-        }
-
-        using (var source = ImRaii.DragDropSource())
-        {
-            if (source.Success)
-            {
-                _autoGatherListsCache.Selector.DragDropItem = new AutoGatherListsDragDropData(list, item, index);
-                ImGui.SetDragDropPayload(AutoGatherListsDragDropData.Label, []);
-                ImGui.TextUnformatted(item.Name[GatherBuddy.Language]);
-            }
-        }
-
-        using var target = ImRaii.DragDropTarget();
-        var dragDropData = _autoGatherListsCache.Selector.DragDropItem;
-        if (target.Success && !ImGui.AcceptDragDropPayload(AutoGatherListsDragDropData.Label).IsNull && dragDropData != null)
-        {
-            _plugin.AutoGatherListsManager.MoveItem(dragDropData.List, dragDropData.ItemIdx, index);
-            _autoGatherListsCache.Selector.DragDropItem = null;
-        }
-    }
-
-    private static void DrawAutoGatherStatus()
-    {
-        var enabled = GatherBuddy.AutoGather.Enabled;
-        var status = GatherBuddy.AutoGather.AutoStatus;
-        var compact = GatherBuddy.Config.UiDescriptionTooltips;
-        if (M3Widgets.RowSwitch(compact ? $"自动采集：{status}###auto_gather_enabled" : "自动采集###auto_gather_enabled", ref enabled,
-                compact ? null : $"启用状态 {status}"))
-        {
-            GatherBuddy.AutoGather.Enabled = enabled;
-        }
     }
 
     private static bool DrawSplitter(string id)
@@ -657,7 +528,7 @@ public partial class Interface
     private void DrawAutoGatherPage()
     {
         using var id = ImRaii.PushId("AutoGatherLists");
-        DrawAutoGatherStatus();
+        GatherBuddy.VulcanGatherPanel?.DrawAutoGatherControls();
 
         var selectorWidth = AutoGatherListSelector.SelectorWidth;
         using (var child = ImRaii.Child("AutoGatherListSelector", new Vector2(selectorWidth, -1), false))

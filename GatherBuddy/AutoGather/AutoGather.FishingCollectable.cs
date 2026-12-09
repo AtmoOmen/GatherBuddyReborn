@@ -1,4 +1,5 @@
 using FFXIVClientStructs.FFXIV.Client.Game;
+using GatherBuddy.AutoGather.Collectables;
 using GatherBuddy.Automation;
 using GatherBuddy.Classes;
 using GatherBuddy.Helpers;
@@ -6,7 +7,6 @@ using GatherBuddy.Plugin;
 using Lumina.Excel.Sheets;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace GatherBuddy.AutoGather
@@ -80,7 +80,7 @@ namespace GatherBuddy.AutoGather
             var master = new AddonMaster.SelectYesno(addon);
             var text = master.TextLegacy;
 
-            if (!CollectablePatterns.Any(text.Contains))
+            if (!CollectablePatterns.Exists(text.Contains))
             {
                 GatherBuddy.Log.Debug($"[AutoCollectable] 确认对话框提示与收藏品模式不匹配: {text}");
                 return false;
@@ -122,43 +122,27 @@ namespace GatherBuddy.AutoGather
 
             GatherBuddy.Log.Debug($"[AutoCollectable] 检测到物品 [{itemValue.RowId}] {itemValue.Name}");
 
-            if (!int.TryParse(Regex.Match(text, @"\d+").Value, out var value))
+            var score = Regex.Match(text, @"\d+(?:[,. '’\u00a0\u202f]\d{3})*").Value;
+            if (!int.TryParse(Regex.Replace(score, @"\D", string.Empty), out var value))
             {
                 GatherBuddy.Log.Debug($"[AutoCollectable] 无法从文本解析收藏价值");
                 return false;
             }
 
-            GatherBuddy.Log.Debug($"[AutoCollectable] 检测到收藏价值: {value}");
-            GatherBuddy.Log.Debug($"[AutoCollectable] 物品数据 - 以太缩减: {itemValue.AetherialReduce}，附加数据.RowId: {itemValue.AdditionalData.RowId}");
+            if (CollectableInventoryHelper.GetMinimumShopCollectability(itemId) is not { } minimum)
             {
-                if (itemValue.AetherialReduce > 0)
-                {
-                    GatherBuddy.Log.Debug($"[AutoCollectable] 接受 [{itemValue.RowId}] {itemValue.Name} - 以太沙鱼");
-                    Callback.Fire(&addon->AtkUnitBase, true, 0);
-                    return true;
-                }
-                else if (itemValue.AdditionalData.RowId != 0)
-                {
-                    var wksItem = Dalamud.GameData.GetExcelSheet<WKSItemInfo>().GetRow(itemValue.AdditionalData.RowId);
-                    if (wksItem.RowId != 0)
-                    {
-                        GatherBuddy.Log.Debug($"[AutoCollectable] 接受 [{itemValue.RowId}] {itemValue.Name} - 星际鱼 {wksItem.WKSItemSubCategory.ValueNullable?.Name ?? "null"}");
-                        Callback.Fire(&addon->AtkUnitBase, true, 0);
-                        return true;
-                    }
-                    else
-                    {
-                        GatherBuddy.Log.Debug($"[AutoCollectable] 找不到 [{itemValue.RowId}] {itemValue.Name} 的收藏品商店物品");
-                    }
-                }
-                else
-                {
-                    GatherBuddy.Log.Debug($"[AutoCollectable] 找不到 [{itemValue.RowId}] {itemValue.Name} 的收藏品商店物品");
-                }
+                return false;
             }
 
-            GatherBuddy.Log.Debug($"[AutoCollectable] 接受 [{itemValue.RowId}] {itemValue.Name} - 普通收藏品鱼，价值 {value}");
-            Callback.Fire(&addon->AtkUnitBase, true, 0);
+            var accept = value >= minimum;
+            var button = accept ? addon->YesButton : addon->NoButton;
+            if (button == null || !button->IsEnabled)
+            {
+                return false;
+            }
+
+            GatherBuddy.Log.Debug($"[AutoCollectable] {itemValue.Name}: 收藏价值 {value}，最低要求 {minimum}，接受={accept}");
+            Callback.Fire(&addon->AtkUnitBase, true, accept ? 0 : 1);
             return true;
         }
     }

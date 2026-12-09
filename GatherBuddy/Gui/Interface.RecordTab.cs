@@ -510,14 +510,14 @@ public partial class Interface
                 switch (enable)
                 {
                     case null:
-                        _filter |= value.On | value.Off;
-                        break;
+                    _filter |= value.On | value.Off;
+                    break;
                     case true:
-                        _filter = (_filter | value.On) & ~value.Off;
-                        break;
+                    _filter = (_filter | value.On) & ~value.Off;
+                    break;
                     case false:
-                        _filter = (_filter | value.Off) & ~value.On;
-                        break;
+                    _filter = (_filter | value.Off) & ~value.On;
+                    break;
                 }
             }
 
@@ -648,7 +648,7 @@ public partial class Interface
                                 break;
                         }
 
-                        return;
+                    return;
                     case 1:
                         DrawIcon(Icons.DefaultStorage.TextureProvider.GetFromGameIcon(218905), true, "雄心之饵");
                         break;

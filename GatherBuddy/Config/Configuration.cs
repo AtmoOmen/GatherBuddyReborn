@@ -14,9 +14,15 @@ using System.Threading.Tasks;
 
 namespace GatherBuddy.Config;
 
+public enum GatherWindowDisplayMode
+{
+    Minimal = 0,
+    Full = 1,
+}
+
 public partial class Configuration : IPluginConfiguration
 {
-    public int Version { get; set; } = 17;
+    public int Version { get; set; } = 18;
 
     // Set Names
     public string BotanistSetName { get; set; } = "园艺工";
@@ -68,6 +74,7 @@ public partial class Configuration : IPluginConfiguration
     // AutoGather Config
     public AutoGatherConfig AutoGatherConfig { get; set; } = new();
     public float AutoGatherListSelectorWidth { get; set; } = 225f;
+    public Dictionary<string, HashSet<string>> HiddenTableColumns { get; set; } = new(StringComparer.Ordinal);
 
     // Collectable Config
     public CollectableConfig CollectableConfig { get; set; } = new();
@@ -80,6 +87,7 @@ public partial class Configuration : IPluginConfiguration
     public VulcanRetainerBellConfig VulcanRetainerBellConfig { get; set; } = new();
     public int VulcanExecutionDelayMs { get; set; } = 300;
     public bool VulcanContextMenuEntries { get; set; } = true;
+    public bool EnableGcSupplyOverlay { get; set; } = false;
     public bool ShowRecipeBrowserTooltips { get; set; } = true;
     public ModifiableHotkey VulcanRecipesTabHotkey { get; set; } = new();
     public string CraftingLists { get; set; } = string.Empty;
@@ -171,7 +179,9 @@ public partial class Configuration : IPluginConfiguration
     public bool HideGatherWindowInDuty { get; set; } = true;
     public bool OnlyShowGatherWindowHoldingKey { get; set; } = false;
     public bool LockGatherWindow { get; set; } = false;
-    public bool GatherWindowBottomAnchor { get; set; } = false;
+    public bool AutoSizeGatherWindow { get; set; } = false;
+    public GatherWindowDisplayMode GatherWindowMode { get; set; } = GatherWindowDisplayMode.Minimal;
+    public int GatherWindowTransparencyPercent { get; set; } = 6;
     public ModifiableHotkey GatherWindowHotkey { get; set; } = new(VirtualKey.G, VirtualKey.CONTROL);
     public ModifierHotkey GatherWindowDeleteModifier { get; set; } = VirtualKey.CONTROL;
     public VirtualKey GatherWindowHoldKey { get; set; } = VirtualKey.MENU;
@@ -248,6 +258,7 @@ public partial class Configuration : IPluginConfiguration
                 config.Migrate14To15();
                 config.Migrate15To16();
                 config.Migrate16To17();
+                config.Migrate17To18();
                 changed |= config.HiddenGatherableLevelFilters == null;
                 config.HiddenGatherableLevelFilters ??= [];
                 changed |= config.HiddenGatherableFolkloreFilters == null;
@@ -476,6 +487,18 @@ public partial class Configuration : IPluginConfiguration
         }
 
         Version = 17;
+        Save();
+    }
+
+    public void Migrate17To18()
+    {
+        if (Version >= 18)
+        {
+            return;
+        }
+
+        AutoGatherConfig.MigrateAutoHookPresetMode();
+        Version = 18;
         Save();
     }
 
