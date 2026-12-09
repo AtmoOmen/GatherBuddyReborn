@@ -61,28 +61,57 @@ public static unsafe class AddonMaster
         {
             get
             {
-                return Addon->PromptText != null ? System.Text.RegularExpressions.Regex.Replace(Addon->PromptText->NodeText.AsDalamudSeString().TextValue, @"\s+", " ").Trim() : string.Empty;
+                return Addon->PromptText != null ? NormalizePromptText(Addon->PromptText->NodeText.AsDalamudSeString().TextValue) : string.Empty;
             }
         }
 
+        public static string NormalizePromptText(string text)
+            => System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim();
+
         public void Yes()
         {
-            if (Addon->YesButton != null)
+            if (Addon->YesButton != null && Addon->YesButton->IsEnabled)
             {
-                if (!Addon->YesButton->IsEnabled)
-                {
-                    GatherBuddy.Log.Debug($"[AddonMaster.SelectYesno] Force enabling Yes button");
-                    var flagsPtr = (ushort*)&Addon->YesButton->AtkComponentBase.OwnerNode->AtkResNode.NodeFlags;
-                    *flagsPtr ^= 1 << 5;
-                }
-                GatherBuddy.Log.Debug($"[AddonMaster.SelectYesno] Firing callback(0) on SelectYesno - Base ready: {Base->IsReady}");
                 Callback.Fire(Base, true, 0);
-                GatherBuddy.Log.Debug("[AddonMaster.SelectYesno] Callback fired");
             }
-            else
+        }
+
+        public bool CheckConfirmBox()
+        {
+            var checkbox = Addon->ConfirmCheckBox;
+            if (checkbox == null || !checkbox->IsEnabled || checkbox->IsChecked)
             {
-                GatherBuddy.Log.Warning("[AddonMaster.SelectYesno] YesButton is null");
+                return false;
             }
+
+            var checkboxNode = checkbox->OwnerNode;
+            if (checkboxNode == null || !checkboxNode->AtkResNode.IsVisible()
+             || (checkbox->AtkResNode != null && !checkbox->AtkResNode->IsVisible()))
+            {
+                return false;
+            }
+
+            var eventPointer = checkboxNode->AtkResNode.AtkEventManager.Event;
+            if (eventPointer == null)
+            {
+                return false;
+            }
+
+            var atkEvent = eventPointer;
+            for (var current = eventPointer; current != null; current = current->NextEvent)
+            {
+                if (current->State.EventType == AtkEventType.ButtonClick)
+                {
+                    atkEvent = current;
+                    break;
+                }
+            }
+
+            checkbox->SetChecked(true);
+            var data = stackalloc AtkEventData[1];
+            data[0] = default;
+            Base->ReceiveEvent(atkEvent->State.EventType, (int)atkEvent->Param, atkEvent, data);
+            return true;
         }
 
         public void No() => ClickButtonIfEnabled(Addon->NoButton);

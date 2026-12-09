@@ -1,4 +1,5 @@
 ﻿using Dalamud.Game;
+using Dalamud.Game.ClientState.Statuses;
 using GatherBuddy.Utility;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.Event;
@@ -13,7 +14,6 @@ using GatherBuddy.Utilities;
 using Lumina.Excel.Sheets;
 using System;
 using System.Diagnostics;
-using System.Linq;
 using System.Threading.Tasks;
 using FishingSpot = GatherBuddy.Classes.FishingSpot;
 
@@ -141,8 +141,15 @@ public partial class FishRecorder
         var useChinese = GatherBuddy.Language == MultiString.SimplifiedChinese;
         var language = useChinese ? MultiString.SimplifiedChinese : ClientLanguage.English;
         var name = useChinese ? chineseName : englishName;
-        return Dalamud.GameData.GetExcelSheet<BaseParam>(language).Cast<BaseParam?>()
-            .FirstOrDefault(row => row!.Value.Name == name)?.RowId ?? fallback;
+        foreach (var row in Dalamud.GameData.GetExcelSheet<BaseParam>(language))
+        {
+            if (row.Name == name)
+            {
+                return row.RowId;
+            }
+        }
+
+        return fallback;
     }
 
     private static int GetContentHash(ulong id)
@@ -203,7 +210,16 @@ public partial class FishRecorder
         var worldName = Player.CurrentWorld;
         if (worldName != null)
         {
-            var world = Dalamud.GameData.GetExcelSheet<World>().FirstOrDefault(w => w.Name.ToString().Equals(worldName, StringComparison.OrdinalIgnoreCase));
+            World world = default;
+            foreach (var w in Dalamud.GameData.GetExcelSheet<World>())
+            {
+                if (w.Name.ToString().Equals(worldName, StringComparison.OrdinalIgnoreCase))
+                {
+                    world = w;
+                    break;
+                }
+            }
+
             Record.World = world;
         }
         if (Record.HasSpot)
@@ -332,24 +348,43 @@ public partial class FishRecorder
         switch (state)
         {
             case FishingState.Bite:
-                OnBite();
-                break;
+            OnBite();
+            break;
             case FishingState.Hooking:
-                Step |= CatchSteps.FishReeled;
-                break;
+            Step |= CatchSteps.FishReeled;
+            break;
             case FishingState.PoleReady:
             case FishingState.Quitting:
-                OnFishingStop();
-                break;
+            OnFishingStop();
+            break;
             case FishingState.PullingPoleIn:
-                Step |= CatchSteps.NoMoreHook;
-                break;
+            Step |= CatchSteps.NoMoreHook;
+            break;
         }
+    }
+
+    private static IStatus? FindLureStatus()
+    {
+        var statusList = Dalamud.Objects.LocalPlayer?.StatusList;
+        if (statusList == null)
+        {
+            return null;
+        }
+
+        foreach (var s in statusList)
+        {
+            if (s.StatusId is 3972 or 3973)
+            {
+                return s;
+            }
+        }
+
+        return null;
     }
 
     private void UpdateLureStatus()
     {
-        if (Dalamud.Objects.LocalPlayer?.StatusList.FirstOrDefault(s => s.StatusId is 3972 or 3973) is { } currentStatus
+        if (FindLureStatus() is { } currentStatus
          && currentStatus.Param != _currentLureStack)
         {
             _currentLureStack = (byte)currentStatus.Param;

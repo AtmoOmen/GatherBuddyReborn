@@ -183,50 +183,50 @@ public unsafe class CollectableManager : IDisposable
             switch (_state)
             {
                 case CollectableState.CheckingInventory:
-                    CheckInventory();
-                    break;
+                CheckInventory();
+                break;
                 case CollectableState.NavigatingToTurnInNpc:
-                    UpdateTurnInNavigation();
-                    break;
+                UpdateTurnInNavigation();
+                break;
                 case CollectableState.OpeningTurnInWindow:
-                    OpenTurnInWindow();
-                    break;
+                OpenTurnInWindow();
+                break;
                 case CollectableState.SelectingJob:
-                    SelectJob();
-                    break;
+                SelectJob();
+                break;
                 case CollectableState.SelectingItem:
-                    SelectItem();
-                    break;
+                SelectItem();
+                break;
                 case CollectableState.SubmittingItem:
-                    SubmitItem();
-                    break;
+                SubmitItem();
+                break;
                 case CollectableState.CheckingOvercapDialog:
-                    CheckOvercapDialog();
-                    break;
+                CheckOvercapDialog();
+                break;
                 case CollectableState.WaitingForSubmit:
-                    WaitForSubmit();
-                    break;
+                WaitForSubmit();
+                break;
                 case CollectableState.CheckingForMore:
-                    CheckForMore();
-                    break;
+                CheckForMore();
+                break;
                 case CollectableState.ClosingTurnInWindow:
-                    CloseTurnInWindow();
-                    break;
+                CloseTurnInWindow();
+                break;
                 case CollectableState.StartingPurchaseList:
-                    StartPurchaseList();
-                    break;
+                StartPurchaseList();
+                break;
                 case CollectableState.WaitingForPurchaseList:
-                    WaitForPurchaseList();
-                    break;
+                WaitForPurchaseList();
+                break;
                 case CollectableState.ReturningHome:
-                    ReturnHome();
-                    break;
+                ReturnHome();
+                break;
                 case CollectableState.Completed:
-                    Complete();
-                    break;
+                Complete();
+                break;
                 case CollectableState.Error:
-                    HandleError();
-                    break;
+                HandleError();
+                break;
             }
         }
         catch (Exception ex)
@@ -597,54 +597,54 @@ public unsafe class CollectableManager : IDisposable
             case VendorBuyListManager.StartResult.Started:
             case VendorBuyListManager.StartResult.AlreadyRunning:
             case VendorBuyListManager.StartResult.WaitingForPreviousInteraction:
-                if (_overcapInterrupted)
-                {
-                    _purchaseAttemptedForOvercap = true;
-                }
+            if (_overcapInterrupted)
+            {
+                _purchaseAttemptedForOvercap = true;
+            }
 
-                if (GatherBuddy.VendorBuyListManager.IsBusy)
-                {
-                    _stateStartTime = DateTime.UtcNow;
-                    _state = CollectableState.WaitingForPurchaseList;
-                    return;
-                }
-
-                HandlePurchaseListCompletion();
+            if (GatherBuddy.VendorBuyListManager.IsBusy)
+            {
+                _stateStartTime = DateTime.UtcNow;
+                _state = CollectableState.WaitingForPurchaseList;
                 return;
+            }
+
+            HandlePurchaseListCompletion();
+            return;
             case VendorBuyListManager.StartResult.VendorDataLoading:
             case VendorBuyListManager.StartResult.LocationDataLoading:
             case VendorBuyListManager.StartResult.AnotherPurchaseRunning:
-                return;
+            return;
             case VendorBuyListManager.StartResult.AutomationUnavailable:
-                if (_overcapInterrupted)
-                {
-                    DisableAutoTurnInAndFail("收藏品交付时达到工票上限，但供应商自动化不可用，因为 Allagan Tools 和 Allagan Item Search 均未安装或启用。");
-                    return;
-                }
-                _activePurchaseListId = null;
-                AdvancePurchaseListsOrComplete();
+            if (_overcapInterrupted)
+            {
+                DisableAutoTurnInAndFail("收藏品交付时达到工票上限，但供应商自动化不可用，因为 Allagan Tools 和 Allagan Item Search 均未安装或启用。");
                 return;
+            }
+            _activePurchaseListId = null;
+            AdvancePurchaseListsOrComplete();
+            return;
             case VendorBuyListManager.StartResult.Empty:
             case VendorBuyListManager.StartResult.NoPendingEntries:
-                if (_overcapInterrupted)
-                {
-                    DisableAutoTurnInAndFail($"收藏品交付时达到工票上限，但购买列表 '{GetPurchaseListName(purchaseListId)}' 没有待处理的物品。");
-                    return;
-                }
+            if (_overcapInterrupted)
+            {
+                DisableAutoTurnInAndFail($"收藏品交付时达到工票上限，但购买列表 '{GetPurchaseListName(purchaseListId)}' 没有待处理的物品。");
+                return;
+            }
+            _activePurchaseListId = null;
+            AdvancePurchaseListsOrComplete();
+            return;
+            case VendorBuyListManager.StartResult.NoList:
+            if (_overcapInterrupted)
+            {
+                DisableAutoTurnInAndFail("配置的收藏品购买列表不可用。");
+            }
+            else
+            {
                 _activePurchaseListId = null;
                 AdvancePurchaseListsOrComplete();
-                return;
-            case VendorBuyListManager.StartResult.NoList:
-                if (_overcapInterrupted)
-                {
-                    DisableAutoTurnInAndFail("配置的收藏品购买列表不可用。");
-                }
-                else
-                {
-                    _activePurchaseListId = null;
-                    AdvancePurchaseListsOrComplete();
-                }
-                return;
+            }
+            return;
         }
     }
 
@@ -889,29 +889,29 @@ public unsafe class CollectableManager : IDisposable
         switch (CurrentRunSource)
         {
             case CollectableRunSource.AutoGather:
-                AddPurchaseListIdIfConfigured(purchaseListIds, _config.CollectableConfig.GatheringPurchaseListId);
-                break;
+            AddPurchaseListIdIfConfigured(purchaseListIds, _config.CollectableConfig.GatheringPurchaseListId);
+            break;
             case CollectableRunSource.VulcanQueue:
-                AddPurchaseListIdIfConfigured(purchaseListIds, _config.CollectableConfig.CraftingPurchaseListId);
-                break;
+            AddPurchaseListIdIfConfigured(purchaseListIds, _config.CollectableConfig.CraftingPurchaseListId);
+            break;
             default:
-                if (prioritizeCurrentTurnInType && TryGetCurrentTurnInPurchaseListId(out var currentPurchaseListId))
-                {
-                    AddPurchaseListIdIfConfigured(purchaseListIds, currentPurchaseListId);
-                    break;
-                }
-
-                if (_runContainsGatheringCollectables)
-                {
-                    AddPurchaseListIdIfConfigured(purchaseListIds, _config.CollectableConfig.GatheringPurchaseListId);
-                }
-
-                if (_runContainsCraftingCollectables)
-                {
-                    AddPurchaseListIdIfConfigured(purchaseListIds, _config.CollectableConfig.CraftingPurchaseListId);
-                }
-
+            if (prioritizeCurrentTurnInType && TryGetCurrentTurnInPurchaseListId(out var currentPurchaseListId))
+            {
+                AddPurchaseListIdIfConfigured(purchaseListIds, currentPurchaseListId);
                 break;
+            }
+
+            if (_runContainsGatheringCollectables)
+            {
+                AddPurchaseListIdIfConfigured(purchaseListIds, _config.CollectableConfig.GatheringPurchaseListId);
+            }
+
+            if (_runContainsCraftingCollectables)
+            {
+                AddPurchaseListIdIfConfigured(purchaseListIds, _config.CollectableConfig.CraftingPurchaseListId);
+            }
+
+            break;
         }
 
         return purchaseListIds;

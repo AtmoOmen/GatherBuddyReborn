@@ -2,7 +2,6 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 using GatherBuddy.Plugin;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace GatherBuddy.Crafting;
 
@@ -53,7 +52,9 @@ internal static class RetainerItemQuery
 
         try
         {
-            return [.. AllaganTools.GetCharactersOwnedByActive(false).Where(id => id != 0)];
+            var ids = new HashSet<ulong>(AllaganTools.GetCharactersOwnedByActive(false));
+            ids.Remove(0);
+            return ids;
         }
         catch (Exception ex)
         {
@@ -79,10 +80,17 @@ internal sealed class RetainerItemSnapshot
         }
 
         var isComplete = true;
+        var ownedRetainerIds = RetainerItemQuery.GetOwnedRetainerIds();
 
-        foreach (var itemId in itemIds.Where(id => id > 0).Distinct())
+        var seenItemIds = new HashSet<uint>();
+        foreach (var itemId in itemIds)
         {
-            var (counts, itemComplete) = QuerySplitCounts(itemId);
+            if (itemId == 0 || !seenItemIds.Add(itemId))
+            {
+                continue;
+            }
+
+            var (counts, itemComplete) = QuerySplitCounts(itemId, ownedRetainerIds);
             _counts[itemId] = counts;
             isComplete &= itemComplete;
         }
@@ -102,14 +110,14 @@ internal sealed class RetainerItemSnapshot
         return counts.NQ + counts.HQ;
     }
 
-    private static ((int NQ, int HQ) Counts, bool IsComplete) QuerySplitCounts(uint itemId)
+    private static ((int NQ, int HQ) Counts, bool IsComplete) QuerySplitCounts(uint itemId, HashSet<ulong> ownedRetainerIds)
     {
         try
         {
 
             var totalNQ = 0;
             var totalHQ = 0;
-            foreach (var retainerId in RetainerItemQuery.GetOwnedRetainerIds())
+            foreach (var retainerId in ownedRetainerIds)
             {
                 for (uint page = 10000; page <= 10006; page++)
                 {

@@ -29,7 +29,7 @@ public partial class VulcanWindow : M3ShellWindow, IDisposable
     private const string MarketboardPageId = "marketboard";
 
     private static readonly Vector2 DefaultSize = new(1100f, 760f);
-    private static readonly WindowSizeConstraints DefaultConstraints = new()
+    private new static readonly WindowSizeConstraints DefaultConstraints = new()
     {
         MinimumSize = new Vector2(500f, 300f),
         MaximumSize = new Vector2(float.MaxValue, float.MaxValue),
@@ -82,6 +82,8 @@ public partial class VulcanWindow : M3ShellWindow, IDisposable
     public VulcanWindow()
         : base(WindowId, "vulcan", "Vulcan", "Vulcan", DefaultSize, DefaultConstraints)
     {
+        AllowPinning = false;
+        AllowClickthrough = false;
         BuildPages();
         CraftingGameInterop.CraftFinished += OnCraftFinished;
     }
@@ -237,6 +239,12 @@ public partial class VulcanWindow : M3ShellWindow, IDisposable
         _deferEditorDraw = true;
     }
 
+    public void OpenCraftingListFromExternal(CraftingListDefinition list)
+    {
+        IsOpen = true;
+        OpenCraftingList(list);
+    }
+
     internal void RefreshOpenCraftingList(int listId)
     {
         if (_editingList?.ID != listId || _listEditor == null)
@@ -272,29 +280,29 @@ public partial class VulcanWindow : M3ShellWindow, IDisposable
         switch (index)
         {
             case 0:
-                if (GatherBuddy.CollectablesWindow == null)
-                {
-                    GatherBuddy.Log.Debug("[VulcanWindow] Collectables action clicked, but the collectables window was unavailable.");
-                    M3Snackbar.Show("收藏品窗口不可用。", severity: M3Severity.Error);
-                }
-                else
-                {
-                    GatherBuddy.Log.Debug("[VulcanWindow] Opening collectables from the Vulcan title bar.");
-                    GatherBuddy.CollectablesWindow.Open();
-                }
+            if (GatherBuddy.CollectablesWindow == null)
+            {
+                GatherBuddy.Log.Debug("[VulcanWindow] Collectables action clicked, but the collectables window was unavailable.");
+                M3Snackbar.Show("收藏品窗口不可用。", severity: M3Severity.Error);
+            }
+            else
+            {
+                GatherBuddy.Log.Debug("[VulcanWindow] Opening collectables from the Vulcan title bar.");
+                GatherBuddy.CollectablesWindow.Open();
+            }
 
-                break;
+            break;
             case 1:
-                if (GatherBuddy.CraftingStatusWindow?.HasActiveQueue == true)
-                {
-                    GatherBuddy.CraftingStatusWindow.OpenOrRestore();
-                }
-                else
-                {
-                    M3Snackbar.Show("没有正在运行的制作队列。");
-                }
+            if (GatherBuddy.CraftingStatusWindow?.HasActiveQueue == true)
+            {
+                GatherBuddy.CraftingStatusWindow.OpenOrRestore();
+            }
+            else
+            {
+                M3Snackbar.Show("没有正在运行的制作队列。");
+            }
 
-                break;
+            break;
         }
     }
 

@@ -7,6 +7,7 @@ using GatherBuddy.Time;
 using RebornMaterial;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Numerics;
 using Functions = GatherBuddy.Plugin.Functions;
 
@@ -15,6 +16,7 @@ namespace GatherBuddy.Gui;
 public partial class Interface : M3ShellWindow, IDisposable
 {
     private const string PluginName = "GatherBuddy Reborn";
+    private const string DiscordUrl = "https://discord.gg/p54TZMPnC9";
 
     private const string SectionBrowse = "浏览";
     private const string SectionPlan = "计划";
@@ -28,7 +30,7 @@ public partial class Interface : M3ShellWindow, IDisposable
     public const string ConfigPresetsPageId = "config_presets";
 
     private static readonly Vector2 DefaultSize = new(1040f, 720f);
-    private static readonly WindowSizeConstraints DefaultConstraints = new()
+    private new static readonly WindowSizeConstraints DefaultConstraints = new()
     {
         MinimumSize = new Vector2(480f, 360f),
         MaximumSize = new Vector2(6000f, 6000f),
@@ -36,6 +38,7 @@ public partial class Interface : M3ShellWindow, IDisposable
 
     private static readonly M3WindowAction[] MainWindowActions =
     [
+        new("##gbr_discord", FontAwesomeIcon.Comments, "加入 Discord"),
         new("##gbr_open_vulcan", FontAwesomeIcon.Hammer, "打开 Vulcan 制作窗口"),
         new("##gbr_open_collectables", FontAwesomeIcon.BoxOpen, "打开收藏品窗口"),
     ];
@@ -87,6 +90,8 @@ public partial class Interface : M3ShellWindow, IDisposable
         : base($"{PluginName}###GatherBuddyMain", "gbr", PluginName, PluginName, DefaultSize, DefaultConstraints)
     {
         BlocksGameInput = false;
+        AllowPinning = false;
+        AllowClickthrough = false;
         _plugin = plugin;
         _gatherGroupCache = new GatherGroupCache(_plugin.GatherGroupManager);
         _autoGatherListsCache = new AutoGatherListsCache();
@@ -157,6 +162,9 @@ public partial class Interface : M3ShellWindow, IDisposable
         switch (index)
         {
             case 0:
+                OpenDiscord();
+                break;
+            case 1:
                 if (GatherBuddy.VulcanWindow == null)
                 {
                     M3Snackbar.Show("Vulcan 窗口不可用。", severity: M3Severity.Error);
@@ -167,7 +175,7 @@ public partial class Interface : M3ShellWindow, IDisposable
                 }
 
                 break;
-            case 1:
+            case 2:
                 if (GatherBuddy.CollectablesWindow == null)
                 {
                     M3Snackbar.Show("收藏品窗口不可用。", severity: M3Severity.Error);
@@ -178,6 +186,19 @@ public partial class Interface : M3ShellWindow, IDisposable
                 }
 
                 break;
+        }
+    }
+
+    private static void OpenDiscord()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(DiscordUrl) { UseShellExecute = true });
+        }
+        catch (Exception e)
+        {
+            GatherBuddy.Log.Error($"Could not open {DiscordUrl}:\n{e}");
+            M3Snackbar.Show("无法打开 Discord 链接。", severity: M3Severity.Error);
         }
     }
 

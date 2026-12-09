@@ -44,7 +44,10 @@ internal sealed partial class GatherBuddySettings
                     "如果你在同一张地图，且比所选以太之光更靠近目标，则跳过传送。",
                     () => Config.SkipTeleportIfClose, v => Config.SkipTeleportIfClose = v),
                 Toggle("添加游戏右键菜单", "为可采集物品的游戏右键菜单添加「采集」选项。",
-                    () => Config.AddIngameContextMenus, SetContextMenus, "right-click")),
+                    () => Config.AddIngameContextMenus, SetContextMenus, "right-click"),
+                Toggle("在大国防联军筹备窗口添加 Vulcan 叠加按钮",
+                    "在大国防联军筹备窗口添加一个按钮，用于根据筹备物品创建制作清单。",
+                    () => Config.EnableGcSupplyOverlay, SetGcSupplyOverlay, "grand company supply provisioning 大国防联军 筹备 军票")),
             new M3SettingsGroup("set_names", "职业套装", FontAwesomeIcon.Tshirt, "用于套装切换。填写各职业套装的名称或编号。",
                 Custom("Miner set name 采矿工套装名称", () => SettingRows.Text("采矿工套装", "采矿工套装的名称或编号。",
                     Config.MinerSetName, v => Config.MinerSetName = v, "Miner", 15)),
@@ -111,6 +114,12 @@ internal sealed partial class GatherBuddySettings
         Config.AetherytePreference = preference;
         GatherBuddy.UptimeManager.ResetLocations();
         Config.Save();
+    }
+
+    private static void SetGcSupplyOverlay(bool enabled)
+    {
+        Config.EnableGcSupplyOverlay = enabled;
+        GatherBuddy.GcSupplyOverlay?.SetEnabled(enabled);
     }
 
     private void SetContextMenus(bool enabled)

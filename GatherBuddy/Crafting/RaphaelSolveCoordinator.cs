@@ -18,6 +18,7 @@ public class RaphaelSolveCoordinator
     private readonly RaphaelSolveCoordinatorConfig _config;
     private readonly ConcurrentDictionary<string, CachedRaphaelSolution> _cachedSolutions = new();
     private readonly ConcurrentDictionary<string, SolveTask> _inProgressTasks = new();
+    private readonly ConcurrentDictionary<string, byte> _loggedFailureKeys = new();
     private readonly Lock _queueLock = new();
     private Queue<RaphaelSolveRequest> _urgentQueue = new();
     private Queue<RaphaelSolveRequest> _backgroundQueue = new();
@@ -348,7 +349,11 @@ public class RaphaelSolveCoordinator
         {
             if (cached.IsFailed)
             {
-                GatherBuddy.Log.Debug($"[RaphaelSolveCoordinator] Solution for {key} previously failed: {cached.FailureReason}");
+                if (_loggedFailureKeys.TryAdd(key, 0))
+                {
+                    GatherBuddy.Log.Debug($"[RaphaelSolveCoordinator] Solution for {key} previously failed: {cached.FailureReason}");
+                }
+
                 return false;
             }
 
@@ -410,6 +415,7 @@ public class RaphaelSolveCoordinator
 
         GatherBuddy.Log.Debug($"[RaphaelSolveCoordinator] Auto-clearing solution cache on queue start ({_cachedSolutions.Count} solutions)");
         _cachedSolutions.Clear();
+        _loggedFailureKeys.Clear();
     }
 
     public void ReenqueueIfMissing(RaphaelSolveRequest request)
@@ -427,6 +433,7 @@ public class RaphaelSolveCoordinator
     {
         CancelAllPendingSolves();
         _cachedSolutions.Clear();
+        _loggedFailureKeys.Clear();
         Save();
     }
 
@@ -463,6 +470,7 @@ public class RaphaelSolveCoordinator
         var key = request.GetKey();
         if (_cachedSolutions.TryRemove(key, out _))
         {
+            _loggedFailureKeys.TryRemove(key, out _);
             Save();
             return true;
         }
@@ -712,6 +720,47 @@ public class RaphaelSolveCoordinator
         }
     }
 
+    private static string SummarizeFailure(int exitCode, string stderr)
+    {
+        if (stderr.Contains("Failed to solve: NoSolution", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Raphael 无法在当前属性下为该配方找到可行手法。"
+                 + "你的作业精度、加工精度、制作力或等级可能不足以应对此配方难度。";
+        }
+
+        if (stderr.Contains("panicked at", StringComparison.OrdinalIgnoreCase))
+        {
+            string? panicLine = null;
+            foreach (var rawLine in stderr.Split('\n'))
+            {
+                var trimmed = rawLine.Trim();
+                if (trimmed.StartsWith("Failed to solve", StringComparison.OrdinalIgnoreCase))
+                {
+                    panicLine = trimmed;
+                    break;
+                }
+            }
+
+            panicLine ??= "Raphael 在求解过程中意外崩溃。";
+            return $"{panicLine}（退出代码 {exitCode}）。";
+        }
+
+        string? firstLine = null;
+        foreach (var rawLine in stderr.Split('\n'))
+        {
+            var trimmed = rawLine.Trim();
+            if (trimmed.Length > 0)
+            {
+                firstLine = trimmed;
+                break;
+            }
+        }
+
+        return string.IsNullOrEmpty(firstLine)
+            ? $"Raphael 异常退出（退出代码 {exitCode}）。"
+            : $"{firstLine}（退出代码 {exitCode}）。";
+    }
+
     private async Task ExecuteRaphaelSolve(RaphaelSolveRequest request, CancellationToken ct)
     {
         var key = request.GetKey();
@@ -775,7 +824,7 @@ public class RaphaelSolveCoordinator
             if (process.ExitCode != 0)
             {
                 cacheEntry.IsFailed = true;
-                cacheEntry.FailureReason = $"退出代码 {process.ExitCode} · {error}";
+                cacheEntry.FailureReason = SummarizeFailure(process.ExitCode, error);
                 _cachedSolutions[key] = cacheEntry;
                 GatherBuddy.Log.Error($"[RaphaelSolveCoordinator] FAIL: Raphael exited with code {process.ExitCode} for recipe {request.RecipeId}");
                 GatherBuddy.Log.Error($"[RaphaelSolveCoordinator] FAIL: Raphael stderr: {error}");
@@ -916,7 +965,7 @@ public class RaphaelSolveCoordinator
         try
         {
             var cleaned = output.Replace("[", "").Replace("]", "").Replace("\"", "").Trim();
-            var parts = cleaned.Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries);
+            var parts = cleaned.Split([','], System.StringSplitOptions.RemoveEmptyEntries);
 
             foreach (var part in parts)
             {

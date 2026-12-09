@@ -73,6 +73,7 @@ public partial class VulcanWindow
     private readonly Dictionary<uint, string> _vendorCurrencyNames = [];
     private readonly Dictionary<uint, string> _vendorZoneNames = [];
     private readonly Dictionary<(VendorShopType ShopType, uint ItemId, uint CurrencyItemId, uint Cost), int> _vendorPurchaseQuantities = [];
+    private uint _activeVendorQuantityInputId;
     private static Vector4 VendorMarkerButtonColor
         => M3.Scheme.Info;
 
@@ -105,8 +106,11 @@ public partial class VulcanWindow
     private void SetVendorPurchaseQuantity(VendorShopEntry entry, int quantity)
         => _vendorPurchaseQuantities[VendorQuantityKey(entry)] = System.Math.Max(1, quantity);
 
-    private static float GetVendorQuantityInputWidth()
-        => System.Math.Max(VulcanUiScaling.Scaled(80f), ImGui.CalcTextSize("99999").X + ImGui.GetStyle().FramePadding.X * 2f + VulcanUiScaling.Scaled(12f));
+    private float GetVendorQuantityInputWidth()
+    {
+        var width = MathF.Max(MathF.Ceiling(M3Text.Measure("Quantity", M3TextStyle.Label).X), M3Widgets.NumberFieldWidth("99999", true));
+        return MathF.Ceiling(Ui.ActiveNumberFieldWidth(ref _activeVendorQuantityInputId, width, true));
+    }
 
     private static void SetVendorNpcPref(VendorShopEntry entry, VendorNpc vendor)
         => VendorPreferenceHelper.SetPreferredNpc(entry, vendor);
@@ -708,25 +712,25 @@ public partial class VulcanWindow
                     break;
                 }
             case VendorShopType.GrandCompanySeals:
-                foreach (var entry in VendorShopResolver.GcShopEntries)
+            foreach (var entry in VendorShopResolver.GcShopEntries)
+            {
+                if (VendorShopResolver.MatchesCurrentGrandCompany(entry))
                 {
-                    if (VendorShopResolver.MatchesCurrentGrandCompany(entry))
-                    {
-                        yield return entry;
-                    }
+                    yield return entry;
                 }
+            }
 
-                break;
+            break;
             case VendorShopType.SpecialCurrency:
-                foreach (var entry in VendorShopResolver.SpecialShopEntries)
+            foreach (var entry in VendorShopResolver.SpecialShopEntries)
+            {
+                if (_vendorSelectedGroup == null || entry.Group == _vendorSelectedGroup)
                 {
-                    if (_vendorSelectedGroup == null || entry.Group == _vendorSelectedGroup)
-                    {
-                        yield return entry;
-                    }
+                    yield return entry;
                 }
+            }
 
-                break;
+            break;
         }
     }
 
@@ -757,60 +761,60 @@ public partial class VulcanWindow
         switch (column)
         {
             case VendorSortColumn.Cost:
-                order = first.Row.Entry.Cost.CompareTo(second.Row.Entry.Cost);
-                if (order == 0)
-                {
-                    order = StringComparer.OrdinalIgnoreCase.Compare(lhs.Row.Entry.ItemName, rhs.Row.Entry.ItemName);
-                }
+            order = first.Row.Entry.Cost.CompareTo(second.Row.Entry.Cost);
+            if (order == 0)
+            {
+                order = StringComparer.OrdinalIgnoreCase.Compare(lhs.Row.Entry.ItemName, rhs.Row.Entry.ItemName);
+            }
 
-                break;
+            break;
             case VendorSortColumn.Currency:
-                order = StringComparer.OrdinalIgnoreCase.Compare(first.Text, second.Text);
-                if (order == 0)
-                {
-                    order = lhs.Row.Entry.Cost.CompareTo(rhs.Row.Entry.Cost);
-                }
+            order = StringComparer.OrdinalIgnoreCase.Compare(first.Text, second.Text);
+            if (order == 0)
+            {
+                order = lhs.Row.Entry.Cost.CompareTo(rhs.Row.Entry.Cost);
+            }
 
-                if (order == 0)
-                {
-                    order = StringComparer.OrdinalIgnoreCase.Compare(lhs.Row.Entry.ItemName, rhs.Row.Entry.ItemName);
-                }
+            if (order == 0)
+            {
+                order = StringComparer.OrdinalIgnoreCase.Compare(lhs.Row.Entry.ItemName, rhs.Row.Entry.ItemName);
+            }
 
-                break;
+            break;
             case VendorSortColumn.Vendor:
-                order = StringComparer.OrdinalIgnoreCase.Compare(first.Text, second.Text);
-                if (order == 0)
-                {
-                    order = StringComparer.OrdinalIgnoreCase.Compare(lhs.Row.Entry.ItemName, rhs.Row.Entry.ItemName);
-                }
+            order = StringComparer.OrdinalIgnoreCase.Compare(first.Text, second.Text);
+            if (order == 0)
+            {
+                order = StringComparer.OrdinalIgnoreCase.Compare(lhs.Row.Entry.ItemName, rhs.Row.Entry.ItemName);
+            }
 
-                break;
+            break;
             case VendorSortColumn.Location:
-                order = lhs.LocationMissing.CompareTo(rhs.LocationMissing);
-                if (order == 0)
-                {
-                    order = first.OtherTerritory.CompareTo(second.OtherTerritory);
-                }
+            order = lhs.LocationMissing.CompareTo(rhs.LocationMissing);
+            if (order == 0)
+            {
+                order = first.OtherTerritory.CompareTo(second.OtherTerritory);
+            }
 
-                if (order == 0)
-                {
-                    order = StringComparer.OrdinalIgnoreCase.Compare(first.Text, second.Text);
-                }
+            if (order == 0)
+            {
+                order = StringComparer.OrdinalIgnoreCase.Compare(first.Text, second.Text);
+            }
 
-                if (order == 0)
-                {
-                    order = StringComparer.OrdinalIgnoreCase.Compare(lhs.Row.Entry.ItemName, rhs.Row.Entry.ItemName);
-                }
+            if (order == 0)
+            {
+                order = StringComparer.OrdinalIgnoreCase.Compare(lhs.Row.Entry.ItemName, rhs.Row.Entry.ItemName);
+            }
 
-                break;
+            break;
             default:
-                order = StringComparer.OrdinalIgnoreCase.Compare(first.Row.Entry.ItemName, second.Row.Entry.ItemName);
-                if (order == 0)
-                {
-                    order = lhs.Row.Entry.Cost.CompareTo(rhs.Row.Entry.Cost);
-                }
+            order = StringComparer.OrdinalIgnoreCase.Compare(first.Row.Entry.ItemName, second.Row.Entry.ItemName);
+            if (order == 0)
+            {
+                order = lhs.Row.Entry.Cost.CompareTo(rhs.Row.Entry.Cost);
+            }
 
-                break;
+            break;
         }
 
         return order != 0 ? order : lhs.Index.CompareTo(rhs.Index);
@@ -963,12 +967,74 @@ public partial class VulcanWindow
         DrawVendorSortControl();
 
         var showAutomationControls = _vendorCategory is VendorShopType.GilShop or VendorShopType.SpecialCurrency or VendorShopType.GrandCompanySeals;
-        string[] headers = showAutomationControls
-            ? ["物品", "花费", "数量", "商人", "地点", "##flag", "##list", "##go"]
-            : ["物品", "花费", "商人", "地点", "##flag", "##go"];
+        var quantityWidth = showAutomationControls ? GetVendorQuantityInputWidth() : 0f;
+        var iconSize = VulcanUiScaling.Scaled(20f);
+        var cellPad = 12f * M3.Scale;
+        var limit = overflow ? 500 : _vendorDisplay.Count;
+        var itemWidth = ImGui.CalcTextSize("物品").X + cellPad;
+        var costWidth = MathF.Max(ImGui.CalcTextSize("价格").X + cellPad, VulcanUiScaling.Scaled(80f));
+        var vendorWidth = MathF.Max(ImGui.CalcTextSize("商人").X + 38f * M3.Scale, VulcanUiScaling.Scaled(120f));
+        var locationWidth = MathF.Max(ImGui.CalcTextSize("地点").X + cellPad, VulcanUiScaling.Scaled(120f));
+
+        for (var i = 0; i < limit; i++)
+        {
+            var r = _vendorDisplay[i];
+            itemWidth = MathF.Max(itemWidth, iconSize + M3.Space1 + ImGui.CalcTextSize(r.Entry.ItemName).X + cellPad);
+            costWidth = MathF.Max(costWidth, iconSize + M3.Space1 + ImGui.CalcTextSize($"{r.Entry.Cost:N0}").X + cellPad);
+            var selectedNpc = GetSelectedVendorOption(r);
+            var npcLabel = selectedNpc != null
+                ? (r.NpcOptions.Count > 1 ? GetVendorNpcDisplayLabel(r, selectedNpc) : selectedNpc.Npc.Name)
+                : r.FallbackVendorName;
+            vendorWidth = MathF.Max(vendorWidth, ImGui.CalcTextSize(npcLabel).X + (r.NpcOptions.Count > 1 ? 38f * M3.Scale : cellPad));
+            if (selectedNpc != null && !string.IsNullOrEmpty(selectedNpc.ZoneName))
+            {
+                locationWidth = MathF.Max(locationWidth, ImGui.CalcTextSize(selectedNpc.ZoneName).X + cellPad);
+            }
+        }
+
+        const string colTableKey = "VendorsTab";
+        var colCost = TableColumnVisibility.IsVisible(colTableKey, "Cost");
+        var colQty = showAutomationControls && TableColumnVisibility.IsVisible(colTableKey, "Quantity");
+        var colVendor = TableColumnVisibility.IsVisible(colTableKey, "Vendor");
+        var colLoc = TableColumnVisibility.IsVisible(colTableKey, "Location");
+        var colVis = new VendorsTabColumnVis(colCost, colQty, colVendor, colLoc);
+
+        var headersList = new List<string>(8) { "物品" };
+        if (colCost)
+        {
+            headersList.Add("价格");
+        }
+
+        var quantityColIdx = -1;
+        if (colQty)
+        {
+            quantityColIdx = headersList.Count;
+            headersList.Add("数量");
+        }
+
+        if (colVendor)
+        {
+            headersList.Add("商人");
+        }
+
+        if (colLoc)
+        {
+            headersList.Add("地点");
+        }
+
+        headersList.Add("##flag");
+        if (showAutomationControls)
+        {
+            headersList.Add("##list");
+        }
+
+        headersList.Add("##go");
+
+        var tableMinX = ImGui.GetCursorScreenPos().X;
+        var tableMaxX = tableMinX + ImGui.GetContentRegionAvail().X;
         using var style = M3Table.PushStyle();
-        using var table = ImRaii.Table("##vendorTable", headers.Length,
-            ImGuiTableFlags.BordersOuterH | ImGuiTableFlags.ScrollY | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.PadOuterX,
+        using var table = ImRaii.Table("##vendorTable", headersList.Count,
+            ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.BordersOuterH | ImGuiTableFlags.ScrollY | ImGuiTableFlags.ScrollX | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.PadOuterX,
             new Vector2(-1, -1));
         if (!table)
         {
@@ -976,15 +1042,26 @@ public partial class VulcanWindow
         }
 
         ImGui.TableSetupScrollFreeze(0, 1);
-        ImGui.TableSetupColumn("物品", ImGuiTableColumnFlags.WidthStretch);
-        ImGui.TableSetupColumn("价格", ImGuiTableColumnFlags.WidthFixed, VulcanUiScaling.Scaled(110f));
-        if (showAutomationControls)
+        ImGui.TableSetupColumn("物品", ImGuiTableColumnFlags.WidthFixed, itemWidth);
+        if (colCost)
         {
-            ImGui.TableSetupColumn("数量", ImGuiTableColumnFlags.WidthFixed, GetVendorQuantityInputWidth());
+            ImGui.TableSetupColumn("价格", ImGuiTableColumnFlags.WidthFixed, costWidth);
         }
 
-        ImGui.TableSetupColumn("商人", ImGuiTableColumnFlags.WidthFixed, VulcanUiScaling.Scaled(180f));
-        ImGui.TableSetupColumn("地点", ImGuiTableColumnFlags.WidthFixed, VulcanUiScaling.Scaled(170f));
+        if (colQty)
+        {
+            ImGui.TableSetupColumn("数量", ImGuiTableColumnFlags.WidthFixed);
+        }
+
+        if (colVendor)
+        {
+            ImGui.TableSetupColumn("商人", ImGuiTableColumnFlags.WidthFixed, vendorWidth);
+        }
+
+        if (colLoc)
+        {
+            ImGui.TableSetupColumn("地点", ImGuiTableColumnFlags.WidthFixed, locationWidth);
+        }
         ImGui.TableSetupColumn("##flag", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight());
         if (showAutomationControls)
         {
@@ -992,33 +1069,50 @@ public partial class VulcanWindow
         }
 
         ImGui.TableSetupColumn("##go", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight());
-        ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
-        foreach (var header in headers)
-        {
-            ImGui.TableNextColumn();
-            if (!header.StartsWith("##"))
-            {
-                M3Table.Header(header, center: false);
-            }
-        }
+        var headerMinY = ImGui.GetCursorScreenPos().Y;
+        ImGui.TableHeadersRow();
+        var headerMaxY = MathF.Max(ImGui.GetCursorScreenPos().Y, headerMinY + ImGui.GetFrameHeight());
+        TableColumnVisibility.CheckHeaderRightClick(tableMinX, tableMaxX, headerMinY, headerMaxY);
 
-        var iconSize = VulcanUiScaling.Scaled(20f);
-        var limit = overflow ? 500 : _vendorDisplay.Count;
         var clipper = ImGui.ImGuiListClipper();
         clipper.Begin(limit);
         while (clipper.Step())
         {
             for (var i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
             {
-                DrawVendorTableRow(_vendorDisplay[i], showAutomationControls, iconSize);
+                DrawVendorTableRow(_vendorDisplay[i], showAutomationControls, colVis, iconSize, quantityWidth);
             }
         }
 
         clipper.End();
         clipper.Destroy();
+
+        if (limit == 0 && colQty && quantityColIdx >= 0)
+        {
+            using var pad = ImRaii.PushStyle(ImGuiStyleVar.CellPadding, new Vector2(ImGui.GetStyle().CellPadding.X, 0f));
+            ImGui.TableNextRow();
+            ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, 0);
+            ImGui.TableSetColumnIndex(quantityColIdx);
+            ImGui.Dummy(new Vector2(quantityWidth, 0f));
+        }
+
+        var menuCols = new List<(string Key, string Label)>(4)
+        {
+            ("Cost", "价格"),
+        };
+        if (showAutomationControls)
+        {
+            menuCols.Add(("Quantity", "数量"));
+        }
+
+        menuCols.Add(("Vendor", "商人"));
+        menuCols.Add(("Location", "地点"));
+        TableColumnVisibility.DrawPopup(colTableKey, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(menuCols));
     }
 
-    private void DrawVendorTableRow(VendorDisplayRow row, bool showGilControls, float iconSize)
+    private readonly record struct VendorsTabColumnVis(bool Cost, bool Quantity, bool Vendor, bool Location);
+
+    private void DrawVendorTableRow(VendorDisplayRow row, bool showGilControls, VendorsTabColumnVis vis, float iconSize, float quantityWidth)
     {
         var entry = row.Entry;
         var selectedNpc = GetSelectedVendorOption(row);
@@ -1040,19 +1134,29 @@ public partial class VulcanWindow
         line.Next(rowHeight, M3.Space1);
         Ui.RowText(entry.ItemName, rowHeight);
 
-        ImGui.TableNextColumn();
-        DrawVendorCostCell(row, iconSize, rowHeight);
-        if (showGilControls)
+        if (vis.Cost)
         {
             ImGui.TableNextColumn();
-            DrawVendorQuantityCell(row);
+            DrawVendorCostCell(row, iconSize, rowHeight);
         }
 
-        ImGui.TableNextColumn();
-        DrawVendorNpcCell(row, selectedNpc, rowHeight);
+        if (vis.Quantity)
+        {
+            ImGui.TableNextColumn();
+            DrawVendorQuantityCell(row, quantityWidth);
+        }
 
-        ImGui.TableNextColumn();
-        DrawVendorZoneCell(selectedNpc, rowHeight);
+        if (vis.Vendor)
+        {
+            ImGui.TableNextColumn();
+            DrawVendorNpcCell(row, selectedNpc, rowHeight);
+        }
+
+        if (vis.Location)
+        {
+            ImGui.TableNextColumn();
+            DrawVendorZoneCell(selectedNpc, rowHeight);
+        }
 
         ImGui.TableNextColumn();
         Ui.CenterInRow(rowHeight, ImGui.GetFrameHeight());
@@ -1069,14 +1173,17 @@ public partial class VulcanWindow
         DrawVendorGoButton(row, selectedNpc);
     }
 
-    private void DrawVendorQuantityCell(VendorDisplayRow row)
+    private void DrawVendorQuantityCell(VendorDisplayRow row, float quantityWidth)
     {
         var quantity = GetVendorPurchaseQuantity(row.Entry);
         using var id = ImRaii.PushId(row.IdSuffix);
-        if (M3Widgets.NumberField("##vendorQty", ref quantity, GetVendorQuantityInputWidth(), 1, 1, 99999))
+        var prevActiveId = ImGuiP.GetActiveID();
+        if (M3Widgets.NumberField("##vendorQty", ref quantity, quantityWidth, 1, 1, 99999))
         {
             SetVendorPurchaseQuantity(row.Entry, quantity);
         }
+
+        Ui.TrackActiveInput(ref _activeVendorQuantityInputId, prevActiveId);
     }
 
     private static void DrawVendorNpcCell(VendorDisplayRow row, VendorDisplayNpcOption? selectedNpc, float rowHeight)

@@ -21,7 +21,7 @@ public class CraftingTreeWindow : M3PanelWindow
 
     private static readonly Vector2 DefaultSize = new(600f, 620f);
 
-    private static readonly WindowSizeConstraints DefaultConstraints = new()
+    private new static readonly WindowSizeConstraints DefaultConstraints = new()
     {
         MinimumSize = new Vector2(400f, 280f),
         MaximumSize = new Vector2(float.MaxValue, float.MaxValue),
@@ -109,8 +109,8 @@ public class CraftingTreeWindow : M3PanelWindow
                     break;
                 }
             case 1:
-                GatherBuddy.VulcanWindow?.OpenToCraftingLists();
-                break;
+            GatherBuddy.VulcanWindow?.OpenToCraftingLists();
+            break;
         }
     }
 

@@ -1,4 +1,5 @@
 using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
 using GatherBuddy.Vulcan;
 using Lumina.Excel;
@@ -67,6 +68,29 @@ public static unsafe class GearsetStatsReader
             GatherBuddy.Log.Warning($"[GearsetStatsReader] 更新职业 {jobId} 的已保存装备套装失败: {ex.Message}");
             return "更新已保存的装备套装失败";
         }
+    }
+
+    private static int GetJobLevel(uint jobId)
+    {
+        var classJobSheet = Dalamud.GameData.GetExcelSheet<ClassJob>();
+        if (classJobSheet == null || !classJobSheet.TryGetRow(jobId, out var classJob))
+        {
+            return 1;
+        }
+
+        var playerState = PlayerState.Instance();
+        if (playerState == null)
+        {
+            return 1;
+        }
+
+        var expIndex = classJob.ExpArrayIndex;
+        if (expIndex < 0 || expIndex >= playerState->ClassJobLevels.Length)
+        {
+            return 1;
+        }
+
+        return Math.Clamp((int)playerState->ClassJobLevels[expIndex], 1, 100);
     }
 
     private static GameStateBuilder.PlayerStats? ReadFromCurrentlyEquipped(uint jobId)
@@ -142,7 +166,7 @@ public static unsafe class GearsetStatsReader
                 Craftsmanship: craftsmanship,
                 Control: control,
                 CP: cp,
-                Level: 100,
+                Level: GetJobLevel(jobId),
                 Manipulation: manipulation,
                 Specialist: isSpecialist,
                 SplendorCosmic: false
@@ -293,7 +317,7 @@ public static unsafe class GearsetStatsReader
         var slotCategoryId = (int)item.EquipSlotCategory.RowId;
         if (slotCategoryId <= 0 || slotCategoryId > MaxEquipSlotCategoryId)
         {
-            GatherBuddy.Log.Debug($"[GearsetStatsReader] 物品 {item.RowId} 的属性 {paramId} 缺少上限数据: 装备栏位分类 {slotCategoryId} 超出范围");
+            GatherBuddy.Log.Verbose($"[GearsetStatsReader] 物品 {item.RowId} 的属性 {paramId} 缺少上限数据: 装备栏位分类 {slotCategoryId} 超出范围");
             return false;
         }
 
@@ -307,20 +331,20 @@ public static unsafe class GearsetStatsReader
         var baseParamSheet = Dalamud.GameData.GetExcelSheet<RawRow>(name: "BaseParam");
         if (baseParamSheet == null)
         {
-            GatherBuddy.Log.Debug($"[GearsetStatsReader] 计算物品 {item.RowId} 的属性 {paramId} 上限时缺少 BaseParam 表");
+            GatherBuddy.Log.Verbose($"[GearsetStatsReader] 计算物品 {item.RowId} 的属性 {paramId} 上限时缺少 BaseParam 表");
             return false;
         }
 
         if (!baseParamSheet.TryGetRow(paramId, out var baseParamRow))
         {
-            GatherBuddy.Log.Debug($"[GearsetStatsReader] 计算物品 {item.RowId} 的属性上限时缺少 BaseParam 行 {paramId}");
+            GatherBuddy.Log.Verbose($"[GearsetStatsReader] 计算物品 {item.RowId} 的属性上限时缺少 BaseParam 行 {paramId}");
             return false;
         }
 
         var slotModifier = baseParamRow.ReadInt16Column(slotCategoryId + 3);
         if (slotModifier <= 0)
         {
-            GatherBuddy.Log.Debug($"[GearsetStatsReader] 物品 {item.RowId}、属性 {paramId}、装备栏位分类 {slotCategoryId} 缺少栏位修正值");
+            GatherBuddy.Log.Verbose($"[GearsetStatsReader] 物品 {item.RowId}、属性 {paramId}、装备栏位分类 {slotCategoryId} 缺少栏位修正值");
             return false;
         }
 
@@ -450,7 +474,7 @@ public static unsafe class GearsetStatsReader
                 Craftsmanship: craftsmanship,
                 Control: control,
                 CP: cp,
-                Level: 100,
+                Level: GetJobLevel(jobId),
                 Manipulation: manipulation,
                 Specialist: isSpecialist,
                 SplendorCosmic: false

@@ -93,7 +93,7 @@ public partial class GatherBuddy
 
         _commands["/vulcan"] = new CommandInfo(OnVulcan)
         {
-            HelpMessage = "打开 Vulcan 制作界面\n\t参数: <制作清单ID> → 直接跳转到该清单界面\n\t参数: craft <配方ID|名称> <数量> → 立即开始采集/制作流程",
+            HelpMessage = "打开 Vulcan 制作界面\n\t参数: <制作清单ID|名称> → 直接跳转到该清单界面\n\t参数: craft <配方ID|名称> [数量] → 立即开始采集/制作流程",
             ShowInHelp = true,
         };
 
@@ -243,59 +243,59 @@ public partial class GatherBuddy
         switch (arguments.ToLowerInvariant())
         {
             case "window":
-                Config.ShowGatherWindow = !Config.ShowGatherWindow;
-                break;
+            Config.ShowGatherWindow = !Config.ShowGatherWindow;
+            break;
             case "alarm":
-                if (Config.AlarmsEnabled)
-                {
-                    AlarmManager.Disable();
-                }
-                else
-                {
-                    AlarmManager.Enable();
-                }
+            if (Config.AlarmsEnabled)
+            {
+                AlarmManager.Disable();
+            }
+            else
+            {
+                AlarmManager.Enable();
+            }
 
-                break;
+            break;
             case "spear":
-                Config.ShowSpearfishHelper = !Config.ShowSpearfishHelper;
-                break;
+            Config.ShowSpearfishHelper = !Config.ShowSpearfishHelper;
+            break;
             case "fish":
-                Config.ShowFishTimer = !Config.ShowFishTimer;
-                break;
+            Config.ShowFishTimer = !Config.ShowFishTimer;
+            break;
             case "edit":
-                if (!Config.FishTimerEdit)
-                {
-                    Config.ShowFishTimer = true;
-                    Config.FishTimerEdit = true;
-                }
-                else
-                {
-                    Config.FishTimerEdit = false;
-                }
+            if (!Config.FishTimerEdit)
+            {
+                Config.ShowFishTimer = true;
+                Config.FishTimerEdit = true;
+            }
+            else
+            {
+                Config.FishTimerEdit = false;
+            }
 
-                break;
+            break;
             case "unlock":
-                Config.MainWindowLockPosition = false;
-                Config.MainWindowLockResize = false;
-                break;
+            Config.MainWindowLockPosition = false;
+            Config.MainWindowLockResize = false;
+            break;
             case "collect":
-                CollectableManager.Start();
-                return;
+            CollectableManager.Start();
+            return;
             case "collectstop":
-                CollectableManager.Stop();
-                return;
+            CollectableManager.Stop();
+            return;
             default:
-                var shortHelpString = new SeStringBuilder().AddText("使用 ").AddColoredText(command, Config.SeColorCommands)
-                    .AddText(" 搭配以下参数:\n")
-                    .AddColoredText("        window", Config.SeColorArguments).AddText(" - 切换采集窗口开启状态\n")
-                    .AddColoredText("        alarm", Config.SeColorArguments).AddText(" - 切换闹钟开启状态\n")
-                    .AddColoredText("        spear", Config.SeColorArguments).AddText(" - 切换刺鱼助手开启状态\n")
-                    .AddColoredText("        fish", Config.SeColorArguments).AddText(" - 切换捕鱼计时器开启状态\n")
-                    .AddColoredText("        edit", Config.SeColorArguments).AddText(" - 切换捕鱼计时器至编辑状态\n")
-                    .AddColoredText("        unlock", Config.SeColorArguments).AddText(" - 解锁主窗口位置与大小")
-                    .BuiltString;
-                Communicator.Print(shortHelpString);
-                return;
+            var shortHelpString = new SeStringBuilder().AddText("使用 ").AddColoredText(command, Config.SeColorCommands)
+                .AddText(" 搭配以下参数:\n")
+                .AddColoredText("        window", Config.SeColorArguments).AddText(" - 切换采集窗口开启状态\n")
+                .AddColoredText("        alarm", Config.SeColorArguments).AddText(" - 切换闹钟开启状态\n")
+                .AddColoredText("        spear", Config.SeColorArguments).AddText(" - 切换刺鱼助手开启状态\n")
+                .AddColoredText("        fish", Config.SeColorArguments).AddText(" - 切换捕鱼计时器开启状态\n")
+                .AddColoredText("        edit", Config.SeColorArguments).AddText(" - 切换捕鱼计时器至编辑状态\n")
+                .AddColoredText("        unlock", Config.SeColorArguments).AddText(" - 解锁主窗口位置与大小")
+                .BuiltString;
+            Communicator.Print(shortHelpString);
+            return;
         }
 
         Config.Save();
@@ -419,173 +419,173 @@ public partial class GatherBuddy
         switch (subcommand)
         {
             case "findrecipe":
-                if (parts.Length < 2)
-                {
-                    Communicator.Print("用法: /gatherdebug findrecipe <物品名称>\n" +
-                        "示例: /gatherdebug findrecipe 收藏用无花果");
-                    return;
-                }
-
-                var searchName = string.Join(" ", parts, 1, parts.Length - 1);
-                var recipeSheet = Dalamud.GameData.GetExcelSheet<Lumina.Excel.Sheets.Recipe>();
-                if (recipeSheet == null)
-                {
-                    Communicator.Print("加载配方表失败");
-                    return;
-                }
-
-                var matches = new List<Lumina.Excel.Sheets.Recipe>(10);
-                foreach (var candidate in recipeSheet)
-                {
-                    if (!candidate.ItemResult.Value.Name.ExtractText().Contains(searchName, StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    matches.Add(candidate);
-                    if (matches.Count == 10)
-                    {
-                        break;
-                    }
-                }
-
-                if (matches.Count == 0)
-                {
-                    Communicator.Print($"未找到匹配的配方: '{searchName}'");
-                }
-                else
-                {
-                    Communicator.Print($"找到 {matches.Count} 个匹配 '{searchName}' 的配方:");
-                    foreach (var recipe in matches)
-                    {
-                        var itemName = recipe.ItemResult.Value.Name.ExtractText();
-                        Communicator.Print($"  {itemName} - 配方 ID: {recipe.RowId}");
-                    }
-                }
+            if (parts.Length < 2)
+            {
+                Communicator.Print("用法: /gatherdebug findrecipe <物品名称>\n" +
+                    "示例: /gatherdebug findrecipe 收藏用无花果");
                 return;
+            }
+
+            var searchName = string.Join(" ", parts, 1, parts.Length - 1);
+            var recipeSheet = Dalamud.GameData.GetExcelSheet<Lumina.Excel.Sheets.Recipe>();
+            if (recipeSheet == null)
+            {
+                Communicator.Print("加载配方表失败");
+                return;
+            }
+
+            var matches = new List<Lumina.Excel.Sheets.Recipe>(10);
+            foreach (var candidate in recipeSheet)
+            {
+                if (!candidate.ItemResult.Value.Name.ExtractText().Contains(searchName, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                matches.Add(candidate);
+                if (matches.Count == 10)
+                {
+                    break;
+                }
+            }
+
+            if (matches.Count == 0)
+            {
+                Communicator.Print($"未找到匹配的配方: '{searchName}'");
+            }
+            else
+            {
+                Communicator.Print($"找到 {matches.Count} 个匹配 '{searchName}' 的配方:");
+                foreach (var recipe in matches)
+                {
+                    var itemName = recipe.ItemResult.Value.Name.ExtractText();
+                    Communicator.Print($"  {itemName} - 配方 ID: {recipe.RowId}");
+                }
+            }
+            return;
 
             case "recipenote":
-                if (parts.Length < 3)
-                {
-                    Communicator.Print("用法: /gatherdebug recipenote <材料索引> <点击次数> [hq] [打开|配方ID]\n" +
-                        "示例: /gatherdebug recipenote 0 5 hq       (点击索引材料0, 点击5次HQ)\n" +
-                        "示例: /gatherdebug recipenote 0 5 hq open  (打开制作笔记, 然后点击)\n" +
-                        "示例: /gatherdebug recipenote 0 5 hq 30503 (打开配方 30503, 然后点击)");
-                    return;
-                }
-
-                if (!uint.TryParse(parts[1], out var index))
-                {
-                    Communicator.Print($"无效的材料索引: {parts[1]}");
-                    return;
-                }
-
-                if (!int.TryParse(parts[2], out var count))
-                {
-                    Communicator.Print($"无效的点击次数: {parts[2]}");
-                    return;
-                }
-
-                var isHQ = parts.Length > 3 && parts[3].Equals("hq", StringComparison.OrdinalIgnoreCase);
-                var autoOpen = Array.Exists(parts, p => p.Equals("open", StringComparison.OrdinalIgnoreCase));
-
-                uint recipeId = 0;
-                // Check if last arg is a recipe ID (number > 1000)
-                if (parts.Length > 3)
-                {
-                    var lastArg = parts[^1];
-                    if (uint.TryParse(lastArg, out var id) && id > 1000)
-                    {
-                        recipeId = id;
-                        autoOpen = true; // Implies open
-                    }
-                }
-
-                Crafting.CraftingGameInterop.DebugClickRecipeNote(index, count, isHQ, autoOpen, recipeId);
+            if (parts.Length < 3)
+            {
+                Communicator.Print("用法: /gatherdebug recipenote <材料索引> <点击次数> [hq] [打开|配方ID]\n" +
+                    "示例: /gatherdebug recipenote 0 5 hq       (点击索引材料0, 点击5次HQ)\n" +
+                    "示例: /gatherdebug recipenote 0 5 hq open  (打开制作笔记, 然后点击)\n" +
+                    "示例: /gatherdebug recipenote 0 5 hq 30503 (打开配方 30503, 然后点击)");
                 return;
+            }
+
+            if (!uint.TryParse(parts[1], out var index))
+            {
+                Communicator.Print($"无效的材料索引: {parts[1]}");
+                return;
+            }
+
+            if (!int.TryParse(parts[2], out var count))
+            {
+                Communicator.Print($"无效的点击次数: {parts[2]}");
+                return;
+            }
+
+            var isHQ = parts.Length > 3 && parts[3].Equals("hq", StringComparison.OrdinalIgnoreCase);
+            var autoOpen = Array.Exists(parts, p => p.Equals("open", StringComparison.OrdinalIgnoreCase));
+
+            uint recipeId = 0;
+            // Check if last arg is a recipe ID (number > 1000)
+            if (parts.Length > 3)
+            {
+                var lastArg = parts[^1];
+                if (uint.TryParse(lastArg, out var id) && id > 1000)
+                {
+                    recipeId = id;
+                    autoOpen = true; // Implies open
+                }
+            }
+
+            Crafting.CraftingGameInterop.DebugClickRecipeNote(index, count, isHQ, autoOpen, recipeId);
+            return;
 
             case "wary":
-                Dalamud.ToastGui.ShowQuest("The fish have become wary of your presence. It might be time to shift your position...");
-                Communicator.Print("调试: 已触发 'wary' 任务提示 [EN] (ID 5517)");
-                break;
+            Dalamud.ToastGui.ShowQuest("The fish have become wary of your presence. It might be time to shift your position...");
+            Communicator.Print("调试: 已触发 'wary' 任务提示 [EN] (ID 5517)");
+            break;
             case "amiss":
-                Dalamud.ToastGui.ShowQuest("The fish sense something amiss. Perhaps it is time to try another location.");
-                Communicator.Print("调试: 已触发 'amiss' 任务提示 [EN] (ID 3516)");
-                break;
+            Dalamud.ToastGui.ShowQuest("The fish sense something amiss. Perhaps it is time to try another location.");
+            Communicator.Print("调试: 已触发 'amiss' 任务提示 [EN] (ID 3516)");
+            break;
             case "wary-de":
-                Dalamud.ToastGui.ShowQuest("Die Fische in der Umgebung sind auf dich aufmerksam geworden. Besser, du wechselst den Ort ...");
-                Communicator.Print("调试: 已触发 'wary' 任务提示 [DE] (ID 5517)");
-                break;
+            Dalamud.ToastGui.ShowQuest("Die Fische in der Umgebung sind auf dich aufmerksam geworden. Besser, du wechselst den Ort ...");
+            Communicator.Print("调试: 已触发 'wary' 任务提示 [DE] (ID 5517)");
+            break;
             case "amiss-de":
-                Dalamud.ToastGui.ShowQuest("Die Fische sind misstrauisch und kommen keinen Ilm näher. Versuch es lieber an einer anderen Stelle.");
-                Communicator.Print("调试: 已触发 'amiss' 任务提示 [DE] (ID 3516)");
-                break;
+            Dalamud.ToastGui.ShowQuest("Die Fische sind misstrauisch und kommen keinen Ilm näher. Versuch es lieber an einer anderen Stelle.");
+            Communicator.Print("调试: 已触发 'amiss' 任务提示 [DE] (ID 3516)");
+            break;
             case "wary-fr":
-                Dalamud.ToastGui.ShowQuest("Les poissons des environs commencent à se méfier de vous. Il est temps d'aller voir ailleurs...");
-                Communicator.Print("调试: 已触发 'wary' 任务提示 [FR] (ID 5517)");
-                break;
+            Dalamud.ToastGui.ShowQuest("Les poissons des environs commencent à se méfier de vous. Il est temps d'aller voir ailleurs...");
+            Communicator.Print("调试: 已触发 'wary' 任务提示 [FR] (ID 5517)");
+            break;
             case "amiss-fr":
-                Dalamud.ToastGui.ShowQuest("Les poissons sont devenus méfiants. Vous devriez aller pêcher dans un autre endroit.");
-                Communicator.Print("调试: 已触发 'amiss' 任务提示 [FR] (ID 3516)");
-                break;
+            Dalamud.ToastGui.ShowQuest("Les poissons sont devenus méfiants. Vous devriez aller pêcher dans un autre endroit.");
+            Communicator.Print("调试: 已触发 'amiss' 任务提示 [FR] (ID 3516)");
+            break;
             case "wary-jp":
-                Dalamud.ToastGui.ShowQuest("周辺の魚が警戒し始めている。そろそろ移動した方が良さそうだ……");
-                Communicator.Print("调试: 已触发 'wary' 任务提示 [JP] (ID 5517)");
-                break;
+            Dalamud.ToastGui.ShowQuest("周辺の魚が警戒し始めている。そろそろ移動した方が良さそうだ……");
+            Communicator.Print("调试: 已触发 'wary' 任务提示 [JP] (ID 5517)");
+            break;
             case "amiss-jp":
-                Dalamud.ToastGui.ShowQuest("魚たちに警戒されてしまったようだ……。少し場所を変えたほうがいいだろう。");
-                Communicator.Print("调试: 已触发 'amiss' 任务提示 [JP] (ID 3516)");
-                break;
+            Dalamud.ToastGui.ShowQuest("魚たちに警戒されてしまったようだ……。少し場所を変えたほうがいいだろう。");
+            Communicator.Print("调试: 已触发 'amiss' 任务提示 [JP] (ID 3516)");
+            break;
             case "repair":
-                Communicator.Print("[Debug] 强制进入修理模式进行测试...");
-                Crafting.CraftingGatherBridge.TestRepairSystem();
-                break;
+            Communicator.Print("[Debug] 强制进入修理模式进行测试...");
+            Crafting.CraftingGatherBridge.TestRepairSystem();
+            break;
             case "repairstop":
-                Communicator.Print("[Debug] 停止修理测试...");
-                Crafting.CraftingGatherBridge.StopQueue();
-                Crafting.CraftingTasks.StopNavigation();
-                break;
+            Communicator.Print("[Debug] 停止修理测试...");
+            Crafting.CraftingGatherBridge.StopQueue();
+            Crafting.CraftingTasks.StopNavigation();
+            break;
             case "repairnpcs":
-                var repairNPCs = Crafting.RepairNPCHelper.RepairNPCs;
-                if (repairNPCs.Count == 0)
+            var repairNPCs = Crafting.RepairNPCHelper.RepairNPCs;
+            if (repairNPCs.Count == 0)
+            {
+                Communicator.Print("[Debug] 未找到修理 NPC, 请先执行: /gatherdebug repairpopulate");
+            }
+            else
+            {
+                Communicator.Print($"[Debug] 找到 {repairNPCs.Count} 个修理 NPC:");
+                for (var npcIndex = 0; npcIndex < repairNPCs.Count && npcIndex < 10; npcIndex++)
                 {
-                    Communicator.Print("[Debug] 未找到修理 NPC, 请先执行: /gatherdebug repairpopulate");
+                    var npc = repairNPCs[npcIndex];
+                    var territorySheet = Dalamud.GameData.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>();
+                    var territory = territorySheet?.GetRow(npc.TerritoryType);
+                    var placeName = territory?.PlaceName.ValueNullable?.Name.ExtractText() ?? "未知";
+                    Communicator.Print($"  {npc.Name} - {placeName} ({npc.TerritoryType})");
                 }
-                else
+                if (repairNPCs.Count > 10)
                 {
-                    Communicator.Print($"[Debug] 找到 {repairNPCs.Count} 个修理 NPC:");
-                    for (var npcIndex = 0; npcIndex < repairNPCs.Count && npcIndex < 10; npcIndex++)
-                    {
-                        var npc = repairNPCs[npcIndex];
-                        var territorySheet = Dalamud.GameData.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>();
-                        var territory = territorySheet?.GetRow(npc.TerritoryType);
-                        var placeName = territory?.PlaceName.ValueNullable?.Name.ExtractText() ?? "未知";
-                        Communicator.Print($"  {npc.Name} - {placeName} ({npc.TerritoryType})");
-                    }
-                    if (repairNPCs.Count > 10)
-                    {
-                        Communicator.Print($"  ... 以及另外 {repairNPCs.Count - 10} 个");
-                    }
+                    Communicator.Print($"  ... 以及另外 {repairNPCs.Count - 10} 个");
                 }
-                break;
+            }
+            break;
             case "repairpopulate":
-                Communicator.Print("[Debug] 正在填充修理 NPC (可能需要一些时间)...");
-                System.Threading.Tasks.Task.Run(() =>
+            Communicator.Print("[Debug] 正在填充修理 NPC (可能需要一些时间)...");
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try
                 {
-                    try
-                    {
-                        Crafting.RepairNPCHelper.PopulateRepairNPCs();
-                        Communicator.Print($"[Debug] 已填充 {Crafting.RepairNPCHelper.RepairNPCs.Count} 个修理 NPC");
-                    }
-                    catch (Exception ex)
-                    {
-                        Communicator.Print($"[Debug] 错误: {ex.Message}");
-                    }
-                });
-                break;
+                    Crafting.RepairNPCHelper.PopulateRepairNPCs();
+                    Communicator.Print($"[Debug] 已填充 {Crafting.RepairNPCHelper.RepairNPCs.Count} 个修理 NPC");
+                }
+                catch (Exception ex)
+                {
+                    Communicator.Print($"[Debug] 错误: {ex.Message}");
+                }
+            });
+            break;
             default:
-                DebugMode = !DebugMode;
-                break;
+            DebugMode = !DebugMode;
+            break;
         }
     }
 }

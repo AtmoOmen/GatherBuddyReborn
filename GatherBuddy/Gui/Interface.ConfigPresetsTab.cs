@@ -87,7 +87,7 @@ namespace GatherBuddy.Gui
                 var preset = ConfigPreset.FromBase64String(data);
                 if (preset == null)
                 {
-                    Communicator.PrintError("从剪贴板导入预设失败. 请确认数据有效");
+                    Communicator.PrintError("从剪贴板导入预设失败，请检查是否复制了完整的预设导出内容。");
                     return false;
                 }
 
@@ -206,6 +206,25 @@ namespace GatherBuddy.Gui
                 if (consumable.ItemId >= 100_000 && consumable.ItemId < 1_000_000)
                 {
                     consumable.ItemId = consumable.ItemId - 100_000 + 1_000_000;
+                }
+
+                if (consumable is ConfigPreset.ActionConfigCordial cordial)
+                {
+                    for (var i = 0; i < cordial.PriorityItemIds.Count; i++)
+                    {
+                        var id = cordial.PriorityItemIds[i];
+                        if (id >= 100_000 && id < 1_000_000)
+                        {
+                            cordial.PriorityItemIds[i] = id - 100_000 + 1_000_000;
+                        }
+                    }
+
+                    if (cordial.PriorityItemIds.Count == 0 && cordial.ItemId > 0)
+                    {
+                        cordial.PriorityItemIds.Add(cordial.ItemId);
+                    }
+
+                    cordial.ItemId = cordial.PriorityItemIds.Count > 0 ? cordial.PriorityItemIds[0] : 0u;
                 }
             }
 
@@ -599,12 +618,148 @@ namespace GatherBuddy.Gui
             using var card = M3Card.Begin("preset_consumables", "消耗品", FontAwesomeIcon.Flask, M3.AccentFor(0), M3CardStyle.Filled,
                 "优先列出背包中的物品，并显示持有数量。");
             var consumables = preset.Consumables;
-            DrawActionRow("强心剂", consumables.Cordial, PossibleCordials);
+            DrawCordialRow(consumables.Cordial);
             DrawActionRow("食物", consumables.Food, PossibleFoods, true);
             DrawActionRow("药品", consumables.Potion, PossiblePotions, true);
             DrawActionRow("生存学指南", consumables.Manual, PossibleManuals, true);
             DrawActionRow("军用及民用指南", consumables.SquadronManual, PossibleSquadronManuals, true);
             DrawActionRow("传送网使用优惠券", consumables.SquadronPass, PossibleSquadronPasses, true);
+        }
+
+        private void DrawCordialRow(ConfigPreset.ActionConfigCordial cordial)
+        {
+            using var id = ImRaii.PushId("Cordial");
+            var enabled = cordial.Enabled;
+            if (M3Widgets.RowSwitch("强心剂", ref enabled))
+            {
+                cordial.Enabled = enabled;
+                MarkPresetsDirty();
+            }
+
+            if (!cordial.Enabled)
+            {
+                return;
+            }
+
+            using var sub = M3SubGroup.Begin();
+            var low = cordial.MinGP;
+            var high = cordial.MaxGP;
+            if (M3Widgets.RowIntRange("采集力范围", ref low, ref high, 0, ConfigPreset.MaxGP, supporting: "当前采集力在此范围内时使用。"))
+            {
+                cordial.MinGP = low;
+                cordial.MaxGP = high;
+                MarkPresetsDirty();
+            }
+
+            if (cordial.PriorityItemIds.Count == 0 && cordial.ItemId > 0)
+            {
+                cordial.PriorityItemIds.Add(cordial.ItemId);
+            }
+
+            M3Text.SectionHeader("强心剂优先级", "按顺序使用第一个可用的强心剂。");
+
+            var moveFrom = -1;
+            var moveTo = -1;
+            var removeAt = -1;
+            if (cordial.PriorityItemIds.Count > 0)
+            {
+                var labels = new string[cordial.PriorityItemIds.Count];
+                var maxLabelWidth = 0f;
+                for (var i = 0; i < cordial.PriorityItemIds.Count; i++)
+                {
+                    var itemId = cordial.PriorityItemIds[i];
+                    var itemName = ItemUtil.GetItemName(itemId, includeIcon: true).ExtractText();
+                    var count = GetInventoryItemCount(itemId);
+                    labels[i] = $"{i + 1}. {itemName} ({count})";
+                    maxLabelWidth = MathF.Max(maxLabelWidth, ImGui.CalcTextSize(labels[i]).X);
+                }
+
+                maxLabelWidth += M3.Space2;
+
+                using var cellPad = ImRaii.PushStyle(ImGuiStyleVar.CellPadding, new Vector2(M3.Space1, M3.Space1 * 0.5f));
+                using var table = ImRaii.Table("##cordialPriority", 4,
+                    ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg | ImGuiTableFlags.PadOuterX);
+                if (table)
+                {
+                    ImGui.TableSetupColumn("##cordial", ImGuiTableColumnFlags.WidthFixed, maxLabelWidth);
+                    ImGui.TableSetupColumn("##up", ImGuiTableColumnFlags.WidthFixed, M3Widgets.IconButtonSize);
+                    ImGui.TableSetupColumn("##down", ImGuiTableColumnFlags.WidthFixed, M3Widgets.IconButtonSize);
+                    ImGui.TableSetupColumn("##remove", ImGuiTableColumnFlags.WidthFixed, M3Widgets.IconButtonSize);
+
+                    var btnOffsetY = MathF.Max(0f, (M3Widgets.ButtonHeight - M3Widgets.IconButtonSize) * 0.5f);
+                    for (var i = 0; i < cordial.PriorityItemIds.Count; i++)
+                    {
+                        ImGui.TableNextRow(ImGuiTableRowFlags.None, M3Widgets.ButtonHeight);
+                        using var rowId = ImRaii.PushId(i);
+
+                        ImGui.TableSetColumnIndex(0);
+                        Ui.RowText(labels[i], M3Widgets.ButtonHeight);
+
+                        ImGui.TableSetColumnIndex(1);
+                        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + btnOffsetY);
+                        if (M3Widgets.IconButton("##up", FontAwesomeIcon.ArrowUp, "上移", diameter: M3Widgets.IconButtonSize, enabled: i > 0))
+                        {
+                            moveFrom = i;
+                            moveTo = i - 1;
+                        }
+
+                        ImGui.TableSetColumnIndex(2);
+                        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + btnOffsetY);
+                        if (M3Widgets.IconButton("##down", FontAwesomeIcon.ArrowDown, "下移", diameter: M3Widgets.IconButtonSize,
+                                enabled: i < cordial.PriorityItemIds.Count - 1))
+                        {
+                            moveFrom = i;
+                            moveTo = i + 1;
+                        }
+
+                        ImGui.TableSetColumnIndex(3);
+                        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + btnOffsetY);
+                        if (M3Widgets.IconButton("##remove", FontAwesomeIcon.Trash, "移除", diameter: M3Widgets.IconButtonSize))
+                        {
+                            removeAt = i;
+                        }
+                    }
+                }
+            }
+
+            var changed = false;
+            if (moveFrom >= 0 && moveTo >= 0)
+            {
+                (cordial.PriorityItemIds[moveFrom], cordial.PriorityItemIds[moveTo]) = (cordial.PriorityItemIds[moveTo], cordial.PriorityItemIds[moveFrom]);
+                changed = true;
+            }
+            else if (removeAt >= 0)
+            {
+                cordial.PriorityItemIds.RemoveAt(removeAt);
+                changed = true;
+            }
+
+            var allChoices = ConsumableChoices("Cordial", PossibleCordials);
+            var available = new List<(string Name, uint RowId)>();
+            foreach (var choice in allChoices)
+            {
+                if (choice.RowId != 0 && !cordial.PriorityItemIds.Contains(choice.RowId))
+                {
+                    available.Add(choice);
+                }
+            }
+
+            if (available.Count > 0)
+            {
+                var addIndex = -1;
+                if (M3Widgets.RowCombo("添加强心剂", ref addIndex, available.Count, i => available[i].Name, "选择要添加的强心剂", search: true)
+                 && addIndex >= 0 && addIndex < available.Count)
+                {
+                    cordial.PriorityItemIds.Add(available[addIndex].RowId);
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                cordial.ItemId = cordial.PriorityItemIds.Count > 0 ? cordial.PriorityItemIds[0] : 0u;
+                MarkPresetsDirty();
+            }
         }
 
         private void DrawActionRow(string name, ConfigPreset.ActionConfig action, IEnumerable<Item>? items = null, bool hideGP = false)

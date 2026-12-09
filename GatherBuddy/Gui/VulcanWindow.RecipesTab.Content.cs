@@ -390,8 +390,7 @@ public partial class VulcanWindow
         M3Widgets.SectionLabel("数量");
         M3Widgets.NumberField("##ContextQty", ref _contextMenuAddQuantity, width, 1, 1, 9999);
         M3Widgets.SectionLabel("新建清单");
-        M3TextField.Draw("##NewListName", "清单名称", ref _contextMenuNewListName, width, 128);
-        var createEnter = ImGui.IsItemDeactivatedAfterEdit() && ImGui.IsKeyPressed(ImGuiKey.Enter);
+        var createEnter = Ui.TextField("##NewListName", "清单名称", ref _contextMenuNewListName, width, 128).SubmittedWithEnter;
         M3Widgets.LabeledCheckbox("临时清单###Ephemeral##ctxNewListEphemeral", ref _contextMenuNewListEphemeral,
             tooltip: "制作完成后删除清单。稍后可在清单编辑器中修改此设置。");
         var canCreate = !string.IsNullOrWhiteSpace(_contextMenuNewListName);

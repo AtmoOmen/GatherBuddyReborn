@@ -1,3 +1,4 @@
+using Newtonsoft.Json;
 using System.Collections.Generic;
 using System.Numerics;
 
@@ -45,8 +46,11 @@ namespace GatherBuddy.AutoGather
         public bool UseNavigation { get; set; } = true;
         public bool UseAutoHook { get; set; } = true;
         public bool DisableAutoHookOnStop { get; set; } = false;
-        public bool UseAutoHookGlobalPreset { get; set; } = false;
-        public bool UseExistingAutoHookPresets { get; set; } = false;
+        public AutoHookPresetMode AutoHookPresetMode { get; set; } = AutoHookPresetMode.Generated;
+        [JsonProperty("UseAutoHookGlobalPreset", NullValueHandling = NullValueHandling.Ignore)]
+        public bool? LegacyUseAutoHookGlobalPreset { get; set; }
+        [JsonProperty("UseExistingAutoHookPresets", NullValueHandling = NullValueHandling.Ignore)]
+        public bool? LegacyUseExistingAutoHookPresets { get; set; }
         public bool EnableSurfaceSlap { get; set; } = false;
         public int SurfaceSlapGPThreshold { get; set; } = 200;
         public bool SurfaceSlapGPAbove { get; set; } = true;
@@ -82,10 +86,51 @@ namespace GatherBuddy.AutoGather
         public bool ChumGPAbove { get; set; } = true;
         public bool DisableRandomLandingPositions { get; set; } = false;
 
+        public AutoGatherListSortMode AutoGatherListSort { get; set; } = AutoGatherListSortMode.Default;
+
+        public enum AutoGatherListSortMode
+        {
+            Default = 0,
+            Region = 1,
+            Uptime = 2,
+        }
+
+        public bool HighlightNextNode { get; set; } = false;
+
+        public bool HighlightDrawLine { get; set; } = true;
+
+        public int NodeMarkerIconSizePercent { get; set; } = 100;
+
+        public int NodeMarkerOpacityPercent { get; set; } = 100;
+
+        public int NodeMarkerFadeDistance { get; set; } = 30;
+
         public enum SortingType
         {
             None = 0,
             Location = 1,
         }
+
+        public bool MigrateAutoHookPresetMode()
+        {
+            if (LegacyUseAutoHookGlobalPreset == null && LegacyUseExistingAutoHookPresets == null)
+            {
+                return false;
+            }
+
+            AutoHookPresetMode = LegacyUseAutoHookGlobalPreset == true ? AutoHookPresetMode.Global
+                : LegacyUseExistingAutoHookPresets == true ? AutoHookPresetMode.Existing
+                : AutoHookPresetMode.Generated;
+            LegacyUseAutoHookGlobalPreset = null;
+            LegacyUseExistingAutoHookPresets = null;
+            return true;
+        }
+    }
+
+    public enum AutoHookPresetMode
+    {
+        Generated = 0,
+        Existing = 1,
+        Global = 2,
     }
 }

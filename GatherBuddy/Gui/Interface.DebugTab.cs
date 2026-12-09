@@ -871,6 +871,18 @@ public partial class Interface
             ImGui.TableNextRow();
             drawRow(datum);
         }
+
+        if (flags.HasFlag(ImGuiTableFlags.SizingFixedFit))
+        {
+            using var pad = ImRaii.PushStyle(ImGuiStyleVar.CellPadding, new Vector2(ImGui.GetStyle().CellPadding.X, 0f));
+            ImGui.TableNextRow();
+            ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, 0);
+            foreach (var title in columnTitles)
+            {
+                ImGui.TableNextColumn();
+                ImGui.Dummy(new Vector2(MathF.Ceiling(M3Text.Measure(title, M3TextStyle.Label).X), 0f));
+            }
+        }
     }
 
     private void DrawDebugFishHelper()
@@ -1198,6 +1210,7 @@ public partial class Interface
         ImGui.Text($"正在采集：{AutoGather.AutoGather.IsGathering}");
         ImGui.Text($"正在寻路：{AutoGather.AutoGather.IsPathing}");
         ImGui.Text($"正在生成路径：{GatherBuddy.AutoGather.IsPathGenerating}");
+        ImGui.Text($"导航插件：{VNavmesh.ActivePluginName}");
         ImGui.Text($"导航已就绪：{AutoGather.AutoGather.NavReady}");
         ImGui.Text($"可行动：{AutoGather.AutoGather.CanAct}");
         ImGui.Text($"黑名单采集点：{GatherBuddy.Config.AutoGatherConfig.BlacklistedNodesByTerritoryId.Count}");

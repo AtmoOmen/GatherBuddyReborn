@@ -16,7 +16,7 @@ namespace GatherBuddy.Gui;
 public sealed class CollectablesWindow : M3PanelWindow
 {
     public const string WindowId = "收藏品###GatherBuddyCollectablesWindow";
-    private const string SetupGuideDialogId = "Collectables Setup Guide###GatherBuddyCollectablesSetupGuide";
+    private const string SetupGuideDialogId = "收藏品设置指南###GatherBuddyCollectablesSetupGuide";
 
     private static readonly M3PluginRequirement[] RequiredCollectablePlugins =
     [
@@ -32,7 +32,7 @@ public sealed class CollectablesWindow : M3PanelWindow
     ];
 
     private static readonly Vector2 DefaultSize = new(760f, 680f);
-    private static readonly WindowSizeConstraints DefaultConstraints = new()
+    private new static readonly WindowSizeConstraints DefaultConstraints = new()
     {
         MinimumSize = new Vector2(420f, 320f),
         MaximumSize = new Vector2(5000f, 5000f),
@@ -44,6 +44,8 @@ public sealed class CollectablesWindow : M3PanelWindow
         : base(WindowId, "收藏品", DefaultSize, DefaultConstraints)
     {
         RespectCloseHotkey = true;
+        AllowPinning = false;
+        AllowClickthrough = false;
         IsOpen = false;
     }
 
@@ -58,14 +60,14 @@ public sealed class CollectablesWindow : M3PanelWindow
         switch (index)
         {
             case 0:
-                _openSetupGuide = true;
-                break;
+            _openSetupGuide = true;
+            break;
             case 1:
-                GatherBuddy.VulcanWindow?.RestoreWindow();
-                break;
+            GatherBuddy.VulcanWindow?.RestoreWindow();
+            break;
             case 2:
-                GatherBuddy.VendorBuyListWindow?.Open();
-                break;
+            GatherBuddy.VendorBuyListWindow?.Open();
+            break;
         }
     }
 
@@ -279,7 +281,7 @@ public sealed class CollectablesWindow : M3PanelWindow
     {
         var lists = VendorBuyListManager.GetListsByCreation(false);
         var index = selectedListId == Guid.Empty ? 0 : lists.FindIndex(list => list.Id == selectedListId) + 1;
-        var supporting = selectedList != null ? $"{purpose} {GetPurchaseListSummary(selectedList)}." : purpose;
+        var supporting = selectedList != null ? $"{purpose} {GetPurchaseListSummary(selectedList)}。" : purpose;
         var previous = index;
         if (M3Widgets.RowCombo($"{label}##{label}", ref index, lists.Count + 1, i => i == 0 ? "未选择清单" : lists[i - 1].Name, supporting,
                 search: lists.Count > 8)
@@ -292,7 +294,7 @@ public sealed class CollectablesWindow : M3PanelWindow
         var active = VendorBuyListManager.ActiveList;
         using var sub = M3SubGroup.Begin();
         if (M3Widgets.RowButton($"使用当前商店购买清单##{label}_active", "使用当前清单",
-                active != null ? $"当前清单为 {active.Name}." : "当前没有启用的商店购买清单。", M3ButtonStyle.Text, FontAwesomeIcon.ArrowLeft,
+                active != null ? $"当前清单为 {active.Name}。" : "当前没有启用的商店购买清单。", M3ButtonStyle.Text, FontAwesomeIcon.ArrowLeft,
                 active != null && active.Id != selectedListId)
          && active != null)
         {
@@ -384,11 +386,11 @@ public sealed class CollectablesWindow : M3PanelWindow
         switch (pressed)
         {
             case 0:
-                GatherBuddy.VulcanWindow?.RestoreWindow();
-                break;
+            GatherBuddy.VulcanWindow?.RestoreWindow();
+            break;
             case 1:
-                GatherBuddy.VendorBuyListWindow?.Open();
-                break;
+            GatherBuddy.VendorBuyListWindow?.Open();
+            break;
         }
     }
 
